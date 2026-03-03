@@ -1,0 +1,58 @@
+:root {
+  color-scheme: light;
+  font-family: "Noto Sans SC", "PingFang SC", sans-serif;
+}
+
+body {
+  margin: 0;
+  background: #f4f6f8;
+}
+
+.popup {
+  width: 300px;
+  padding: 16px;
+}
+
+h1 {
+  margin: 0 0 8px;
+  font-size: 18px;
+}
+
+.desc {
+  margin: 0 0 12px;
+  color: #475467;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+button {
+  width: 100%;
+  border: none;
+  border-radius: 8px;
+  padding: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #ffffff;
+  background: linear-gradient(135deg, #166534, #15803d);
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+
+#status {
+  min-height: 20px;
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: #1f2937;
+}
+
+#status.error {
+  color: #b42318;
+}
+
+#status.warn {
+  color: #b54708;
+}

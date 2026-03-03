@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>阅读导出页</title>
+    <link rel="stylesheet" href="./reader.css" />
+  </head>
+  <body>
+    <header class="toolbar">
+      <div class="meta">
+        <h1 id="article-title">正在加载...</h1>
+        <p id="article-subtitle"></p>
+      </div>
+      <div class="actions">
+        <button data-format="print-pdf">打印式 PDF</button>
+        <button data-format="image-pdf">图片式 PDF</button>
+        <button data-format="epub-offline">离线图文 EPUB</button>
+        <button data-format="long-image">长图 PNG</button>
+      </div>
+    </header>
+
+    <main class="reader-main">
+      <section id="status" class="status"></section>
+      <section id="warnings" class="warnings" hidden></section>
+      <article id="article-content" class="article"></article>
+    </main>
+
+    <script type="module" src="./reader.ts"></script>
+  </body>
+</html>

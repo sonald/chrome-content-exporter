@@ -1,0 +1,28 @@
+{
+  "name": "chrome-content-exporter",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e:agent-browser": "bash ./scripts/agent-browser-regression.sh"
+  },
+  "dependencies": {
+    "@mozilla/readability": "^0.6.0",
+    "dompurify": "^3.2.4",
+    "html2canvas": "^1.4.1",
+    "jspdf": "^3.0.3",
+    "jszip": "^3.10.1"
+  },
+  "devDependencies": {
+    "@crxjs/vite-plugin": "^2.2.0",
+    "@types/chrome": "^0.1.30",
+    "jsdom": "^26.0.0",
+    "typescript": "^5.8.2",
+    "vite": "^7.1.7",
+    "vitest": "^2.1.9"
+  }
+}

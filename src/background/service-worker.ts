@@ -1,0 +1,184 @@
+import { isRuntimeMessage } from "../shared/message-bus";
+import { getArticle, saveArticle } from "../shared/storage";
+import {
+  CONTENT_EXTRACT_MESSAGE,
+  type ExtractActiveTabData,
+  type ExtractedArticle,
+  type RawExtractedArticle,
+  type RuntimeMessage,
+  type RuntimeResponse,
+  type SessionArticleData
+} from "../shared/types";
+
+function makeSessionId(): string {
+  if (globalThis.crypto?.randomUUID) {
+    return globalThis.crypto.randomUUID();
+  }
+
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function unsupportedReason(url: string): string | null {
+  if (!url.startsWith("http://") && !url.startsWith("https://")) {
+    return "不支持该页面协议，仅支持 http/https 页面。";
+  }
+
+  if (url.startsWith("chrome://") || url.startsWith("chrome-extension://")) {
+    return "不支持 Chrome 内置页面。";
+  }
+
+  if (/\.pdf($|[?#])/i.test(url)) {
+    return "不支持浏览器内置 PDF 预览页面。";
+  }
+
+  return null;
+}
+
+async function handleExtractActiveTab(): Promise<RuntimeResponse<ExtractActiveTabData>> {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (!tab?.id || !tab.url) {
+    return { ok: false, error: "无法获取当前标签页。" };
+  }
+
+  const unsupported = unsupportedReason(tab.url);
+  if (unsupported) {
+    return { ok: false, error: unsupported };
+  }
+
+  let extraction: RuntimeResponse<RawExtractedArticle>;
+  try {
+    extraction = (await chrome.tabs.sendMessage(tab.id, {
+      type: CONTENT_EXTRACT_MESSAGE
+    })) as RuntimeResponse<RawExtractedArticle>;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (message.includes("Receiving end does not exist")) {
+      return {
+        ok: false,
+        error: "页面内容脚本尚未加载，请刷新页面后重试。"
+      };
+    }
+
+    return {
+      ok: false,
+      error: `提取失败：${message}`
+    };
+  }
+
+  if (!extraction.ok || !extraction.data) {
+    return {
+      ok: false,
+      error: extraction.error ?? "提取失败。"
+    };
+  }
+
+  const sessionId = makeSessionId();
+  const article: ExtractedArticle = {
+    ...extraction.data,
+    sessionId,
+    warnings: [...extraction.data.warnings],
+    createdAt: Date.now()
+  };
+
+  await saveArticle(article);
+
+  const readerUrl = new URL(chrome.runtime.getURL("src/reader/reader.html"));
+  readerUrl.searchParams.set("sessionId", sessionId);
+  await chrome.tabs.create({ url: readerUrl.toString() });
+
+  return {
+    ok: true,
+    data: {
+      sessionId,
+      warning: extraction.warning
+    },
+    warning: extraction.warning
+  };
+}
+
+function bindCommandShortcut(): void {
+  chrome.commands.onCommand.addListener((command) => {
+    if (command !== "extract_active_tab") {
+      return;
+    }
+
+    void (async () => {
+      const result = await handleExtractActiveTab();
+      if (!result.ok) {
+        console.error("[Content Exporter] keyboard shortcut extract failed:", result.error);
+      }
+    })();
+  });
+}
+
+async function handleGetSessionArticle(
+  payload: RuntimeMessage["payload"]
+): Promise<RuntimeResponse<SessionArticleData>> {
+  const sessionId = payload?.sessionId;
+  if (!sessionId) {
+    return { ok: false, error: "缺少 sessionId。" };
+  }
+
+  const article = await getArticle(sessionId);
+  if (!article) {
+    return {
+      ok: false,
+      error: "会话已过期，请返回页面重新提取。"
+    };
+  }
+
+  return {
+    ok: true,
+    data: { article }
+  };
+}
+
+async function handleExport(
+  payload: RuntimeMessage["payload"]
+): Promise<RuntimeResponse<SessionArticleData>> {
+  const sessionId = payload?.sessionId;
+  if (!sessionId) {
+    return { ok: false, error: "缺少 sessionId。" };
+  }
+
+  const article = await getArticle(sessionId);
+  if (!article) {
+    return {
+      ok: false,
+      error: "会话数据不存在，请重新提取正文。"
+    };
+  }
+
+  return {
+    ok: true,
+    data: { article }
+  };
+}
+
+chrome.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) => {
+  if (!isRuntimeMessage(message)) {
+    return;
+  }
+
+  void (async () => {
+    try {
+      let response: RuntimeResponse;
+      if (message.type === "EXTRACT_ACTIVE_TAB") {
+        response = await handleExtractActiveTab();
+      } else if (message.type === "GET_SESSION_ARTICLE") {
+        response = await handleGetSessionArticle(message.payload);
+      } else {
+        response = await handleExport(message.payload);
+      }
+
+      sendResponse(response);
+    } catch (error) {
+      const messageText = error instanceof Error ? error.message : String(error);
+      sendResponse({ ok: false, error: `后台处理失败：${messageText}` });
+    }
+  })();
+
+  return true;
+});
+
+bindCommandShortcut();

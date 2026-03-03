@@ -1,0 +1,70 @@
+export type ExportFormat = "print-pdf" | "image-pdf" | "epub-offline" | "long-image";
+export type ExtractorId = "generic" | "x-status-v2" | "x-article-v2";
+export type LayoutHint = "default" | "site-arxiv" | "site-x-v2";
+
+export interface ExtractedArticle {
+  sessionId: string;
+  sourceUrl: string;
+  title: string;
+  byline?: string;
+  excerpt?: string;
+  siteName?: string;
+  lang?: string;
+  publishedTime?: string;
+  contentHtml: string;
+  textContent: string;
+  imageUrls: string[];
+  extractorId?: ExtractorId;
+  layoutHint?: LayoutHint;
+  warnings: string[];
+  createdAt: number;
+}
+
+export interface RuntimeMessage {
+  type: "EXTRACT_ACTIVE_TAB" | "GET_SESSION_ARTICLE" | "EXPORT_ARTICLE";
+  payload?: {
+    sessionId?: string;
+    format?: ExportFormat;
+  };
+}
+
+export interface ExportResult {
+  ok: boolean;
+  fileName?: string;
+  warning?: string;
+  error?: string;
+}
+
+export interface RuntimeResponse<T = unknown> {
+  ok: boolean;
+  data?: T;
+  warning?: string;
+  error?: string;
+}
+
+export interface RawExtractedArticle {
+  sourceUrl: string;
+  title: string;
+  byline?: string;
+  excerpt?: string;
+  siteName?: string;
+  lang?: string;
+  publishedTime?: string;
+  contentHtml: string;
+  textContent: string;
+  imageUrls: string[];
+  extractorId?: ExtractorId;
+  layoutHint?: LayoutHint;
+  warnings: string[];
+}
+
+export interface ExtractActiveTabData {
+  sessionId: string;
+  warning?: string;
+}
+
+export interface SessionArticleData {
+  article: ExtractedArticle;
+}
+
+export const CONTENT_EXTRACT_MESSAGE = "__EXTRACT_MAIN_CONTENT__";
