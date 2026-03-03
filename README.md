@@ -51,3 +51,9 @@ bash ./scripts/agent-browser-regression.sh "https://arxiv.org/html/2602.16819v1"
 3. 通过内容脚本 test hook 触发提取（不依赖浏览器快捷键）。
 4. 检查是否进入 `reader.html` 且正文状态正常。
 5. 输出截图、页面文本和报告到 `tmp/agent-browser-regression/<timestamp>/`。
+
+## 项目内技能
+
+X 与 arXiv 提取诊断/修复技能：
+
+- [`skills/extract-x-arxiv/SKILL.md`](/Users/siancao/tmp/chrome-content-exporter/skills/extract-x-arxiv/SKILL.md)
