@@ -15,6 +15,7 @@ const STRIP_SELECTORS = [
 
 const X_ALLOWED_TAGS = [
   "article",
+  "aside",
   "header",
   "section",
   "div",
@@ -30,6 +31,14 @@ const X_ALLOWED_TAGS = [
   "blockquote",
   "pre",
   "code",
+  "strong",
+  "em",
+  "b",
+  "i",
+  "u",
+  "s",
+  "sub",
+  "sup",
   "figure",
   "img",
   "a",
@@ -37,7 +46,19 @@ const X_ALLOWED_TAGS = [
   "br"
 ];
 
-const X_ALLOWED_ATTRS = ["class", "href", "src", "alt", "target", "rel", "datetime", "loading", "aria-label", "data-source-type"];
+const X_ALLOWED_ATTRS = [
+  "class",
+  "href",
+  "src",
+  "alt",
+  "target",
+  "rel",
+  "datetime",
+  "loading",
+  "aria-label",
+  "data-source-type",
+  "data-kind"
+];
 
 function absolutize(url: string, baseUrl: string): string {
   try {
@@ -117,6 +138,8 @@ function sanitizeXTemplateHtml(rawHtml: string): string {
 export function cleanAndNormalizeHtml(rawHtml: string, baseUrl: string, options: CleanOptions = {}): CleanedHtml {
   const warnings: string[] = [];
   const minTextLength = options.minTextLength ?? 400;
+  const isXTemplate = options.siteName?.toLowerCase() === "x" &&
+    (options.extractorId === "x-status-v2" || options.extractorId === "x-article-v2");
   const parser = new DOMParser();
   const doc = parser.parseFromString(`<article>${rawHtml}</article>`, "text/html");
   const root = doc.querySelector("article");
@@ -130,11 +153,10 @@ export function cleanAndNormalizeHtml(rawHtml: string, baseUrl: string, options:
     };
   }
 
-  stripNoise(root);
+  if (!isXTemplate) {
+    stripNoise(root);
+  }
   normalizeLinksAndImages(root, baseUrl);
-
-  const isXTemplate = options.siteName?.toLowerCase() === "x" &&
-    (options.extractorId === "x-status-v2" || options.extractorId === "x-article-v2");
 
   const sanitized = isXTemplate
     ? sanitizeXTemplateHtml(root.innerHTML)

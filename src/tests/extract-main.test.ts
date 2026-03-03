@@ -32,7 +32,7 @@ describe("extract main", () => {
     expect(result.data?.warnings.join(" ")).toContain("X 帖子专用提取逻辑（v2）");
   });
 
-  it("uses x article v2 extraction and does not fallback to readability", () => {
+  it("uses x article v2 extraction with embed-post isolation and bilingual rendering", () => {
     document.title = "X";
     document.body.innerHTML = `
       <div data-testid="twitterArticleReadView">
@@ -45,16 +45,30 @@ describe("extract main", () => {
         <time datetime="2026-02-21T19:07:03.000Z"></time>
         <a href="/koylanai/article/2025286163641118915/media/2021"><img src="https://pbs.twimg.com/media/HBs0kdEW0AA-pM0?format=jpg&name=900x900" alt="图像" /></a>
         <div data-testid="twitterArticleRichTextView">
-          <div data-block="true" class="longform-unstyled"><span data-text="true">这是第一段正文，长度足够用于测试。为了命中阈值，这里继续补充更多内容，覆盖多个句子并保持自然行文。</span></div>
-          <div data-block="true" class="longform-header-two"><span data-text="true">小节标题</span></div>
+          <div data-block="true" class="longform-unstyled">
+            <span data-text="true"><strong>Progressive Disclosure</strong> is the architectural pattern that keeps this system reliable. Check the <a href="https://example.com/docs">official docs</a> for implementation details and verification steps.</span>
+          </div>
+          <div data-block="true" class="longform-unstyled">
+            <span data-text="true">渐进式揭示：这是支撑整个系统运转的架构模式。系统并非一次性加载全部上下文，而是按需逐层加载，避免注意力分散并提升输出稳定性。</span>
+          </div>
+          <div data-block="true" class="longform-unstyled">
+            <span data-text="true">Muratcan Koylan @koylanai Dec 30, 2025 Context Engineering Skills 10x'd my project creation.</span>
+            <a href="/another/status/888">Dec 30, 2025</a>
+            <img src="https://pbs.twimg.com/media/QUOTE123?format=jpg&name=small" alt="图像" />
+          </div>
+          <article data-testid="tweet">
+            <a href="/another/status/888">status</a>
+            <div data-testid="User-Name">
+              <span>Another User</span>
+              <span>@another</span>
+            </div>
+            <time datetime="2026-02-20T10:00:00.000Z"></time>
+            <div data-testid="tweetText"><span>Context Engineering Skills 10x'd my project creation. Embedded post summary text is long enough for extraction and stays visually separated from article paragraphs.</span></div>
+            <img src="https://pbs.twimg.com/media/QUOTE123?format=jpg&name=small" alt="图像" />
+          </article>
           <div data-block="true" class="longform-unordered-list-item"><span data-text="true">要点 A</span></div>
           <div data-block="true" class="longform-unordered-list-item"><span data-text="true">要点 B</span></div>
           <div data-block="true" class="longform-unstyled"><span data-text="true">继续正文，补充更多信息，确保不会触发短文本失败。这里再增加一段解释：系统会优先抓取长文结构化节点，并映射为稳定的阅读模板。</span></div>
-          <div data-block="true" class="longform-unstyled">
-            <a href="/another/status/888"><span>引用卡片标题</span></a>
-            <time datetime="2026-02-20T10:00:00.000Z"></time>
-            <img src="https://pbs.twimg.com/media/QUOTE123?format=jpg&name=small" alt="图像" />
-          </div>
         </div>
       </div>
     `;
@@ -64,7 +78,13 @@ describe("extract main", () => {
     expect(result.data?.extractorId).toBe("x-article-v2");
     expect(result.data?.layoutHint).toBe("site-x-v2");
     expect(result.data?.contentHtml).toContain("xv2-title");
-    expect(result.data?.contentHtml).toContain("xv2-quote-card");
+    expect(result.data?.contentHtml).toContain("xv2-embed-post");
+    expect(result.data?.contentHtml).not.toContain("xv2-quote-card");
+    expect(result.data?.contentHtml).toContain("xv2-translation");
+    expect(result.data?.contentHtml).toContain("<strong>Progressive Disclosure</strong>");
+    expect(result.data?.contentHtml).toContain("https://example.com/docs");
+    expect(result.data?.contentHtml.match(/渐进式揭示/g)?.length ?? 0).toBe(1);
+    expect(result.data?.contentHtml.match(/\/another\/status\/888/g)?.length ?? 0).toBe(1);
     expect(result.data?.contentHtml).not.toContain("Readability");
     expect(result.data?.warnings.join(" ")).toContain("X 长文专用提取逻辑（v2）");
     expect(result.data?.imageUrls).toContain("https://pbs.twimg.com/media/HBs0kdEW0AA-pM0?format=jpg&name=900x900");

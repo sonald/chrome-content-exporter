@@ -13,25 +13,31 @@ export interface XMediaItem {
   href?: string;
 }
 
+interface XTextBlockDecoration {
+  html?: string;
+  translationHtml?: string;
+  translationText?: string;
+}
+
 export type XCanonicalBlock =
-  | {
+  | ({
       kind: "heading";
       level: 1 | 2 | 3;
       text: string;
-    }
-  | {
+    } & XTextBlockDecoration)
+  | ({
       kind: "paragraph";
       text: string;
-    }
+    } & XTextBlockDecoration)
   | {
       kind: "list";
       ordered: boolean;
       items: string[];
     }
-  | {
+  | ({
       kind: "quote";
       text: string;
-    }
+    } & XTextBlockDecoration)
   | {
       kind: "code";
       text: string;
@@ -39,6 +45,16 @@ export type XCanonicalBlock =
   | {
       kind: "media";
       items: XMediaItem[];
+    }
+  | {
+      kind: "embed-post";
+      href: string;
+      authorName?: string;
+      authorHandle?: string;
+      publishedTime?: string;
+      text?: string;
+      html?: string;
+      mediaItems?: XMediaItem[];
     }
   | {
       kind: "quote-card";

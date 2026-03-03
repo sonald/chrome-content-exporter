@@ -25,7 +25,9 @@ describe("clean html", () => {
       <article class="xv2-root" data-source-type="status">
         <button onclick="alert(1)">bad</button>
         <svg viewBox="0 0 10 10"><path d="M0 0 L1 1" /></svg>
-        <p class="xv2-paragraph">正文 <a href="/status/1" style="color:red">链接</a></p>
+        <p class="xv2-paragraph"><strong>正文</strong> <a href="/status/1" style="color:red">链接</a> <em>强调</em></p>
+        <div class="xv2-translation" data-kind="translation"><u>译文</u> <sup>1</sup></div>
+        <aside class="xv2-embed-post" data-kind="embed-post">embed</aside>
         <img src="/media/one.jpg" style="width:1000px" />
       </article>
     `;
@@ -41,6 +43,10 @@ describe("clean html", () => {
     expect(result.contentHtml).not.toContain("<button");
     expect(result.contentHtml).not.toContain("<svg");
     expect(result.contentHtml).not.toContain("style=");
+    expect(result.contentHtml).toContain("<strong>正文</strong>");
+    expect(result.contentHtml).toContain("<em>强调</em>");
+    expect(result.contentHtml).toContain("data-kind=\"translation\"");
+    expect(result.contentHtml).toContain("data-kind=\"embed-post\"");
     expect(result.contentHtml).toContain("https://x.com/status/1");
     expect(result.imageUrls).toEqual(["https://x.com/media/one.jpg"]);
   });

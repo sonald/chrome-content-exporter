@@ -17,6 +17,24 @@ function renderInlineText(text: string): string {
   return escapeHtml(text).replace(/\n/g, "<br />");
 }
 
+function renderTextOrHtml(text: string, html?: string): string {
+  const trimmed = html?.trim();
+  if (trimmed) {
+    return trimmed;
+  }
+
+  return renderInlineText(text);
+}
+
+function renderTranslation(translationText?: string, translationHtml?: string): string {
+  if (!translationText && !translationHtml) {
+    return "";
+  }
+
+  const body = translationHtml?.trim() ? translationHtml : renderInlineText(translationText ?? "");
+  return `<div class="xv2-translation" data-kind="translation">${body}</div>`;
+}
+
 function renderMediaItem(item: XMediaItem): string {
   const mediaTag =
     item.type === "video-poster"
@@ -32,18 +50,37 @@ function renderMediaItem(item: XMediaItem): string {
   )}" target="_blank" rel="noopener noreferrer nofollow">${mediaTag}</a></figure>`;
 }
 
+function renderMediaGrid(items: XMediaItem[], extraClass = ""): string {
+  if (items.length === 0) {
+    return "";
+  }
+
+  const colCount = Math.max(1, Math.min(3, items.length));
+  const className = `xv2-media-grid cols-${colCount}${extraClass ? ` ${extraClass}` : ""}`;
+  return `<div class="${className}">${items.map((item) => renderMediaItem(item)).join("")}</div>`;
+}
+
 function renderBlock(block: XCanonicalBlock): string {
   if (block.kind === "heading") {
     const tag = block.level === 1 ? "h2" : block.level === 2 ? "h3" : "h4";
-    return `<${tag} class="xv2-heading">${renderInlineText(block.text)}</${tag}>`;
+    return `<${tag} class="xv2-heading">${renderTextOrHtml(block.text, block.html)}</${tag}>${renderTranslation(
+      block.translationText,
+      block.translationHtml
+    )}`;
   }
 
   if (block.kind === "paragraph") {
-    return `<p class="xv2-paragraph">${renderInlineText(block.text)}</p>`;
+    return `<p class="xv2-paragraph">${renderTextOrHtml(block.text, block.html)}</p>${renderTranslation(
+      block.translationText,
+      block.translationHtml
+    )}`;
   }
 
   if (block.kind === "quote") {
-    return `<blockquote class="xv2-quote">${renderInlineText(block.text)}</blockquote>`;
+    return `<blockquote class="xv2-quote">${renderTextOrHtml(block.text, block.html)}</blockquote>${renderTranslation(
+      block.translationText,
+      block.translationHtml
+    )}`;
   }
 
   if (block.kind === "code") {
@@ -59,13 +96,28 @@ function renderBlock(block: XCanonicalBlock): string {
   }
 
   if (block.kind === "media") {
-    if (block.items.length === 0) {
-      return "";
-    }
+    return renderMediaGrid(block.items);
+  }
 
-    const colCount = Math.max(1, Math.min(3, block.items.length));
-    const items = block.items.map((item) => renderMediaItem(item)).join("");
-    return `<div class="xv2-media-grid cols-${colCount}">${items}</div>`;
+  if (block.kind === "embed-post") {
+    const authorParts = [block.authorName, block.authorHandle ? `@${block.authorHandle}` : undefined].filter(Boolean);
+    const authorLine = authorParts.length > 0 ? `<div class="xv2-embed-author">${renderInlineText(authorParts.join(" · "))}</div>` : "";
+    const published = block.publishedTime ? `<time class="xv2-embed-time">${escapeHtml(block.publishedTime)}</time>` : "";
+    const text = block.text || block.html
+      ? `<div class="xv2-embed-text">${renderTextOrHtml(block.text ?? "", block.html)}</div>`
+      : "";
+    const media = renderMediaGrid(block.mediaItems ?? [], "xv2-embed-media");
+
+    return `
+      <aside class="xv2-embed-post" data-kind="embed-post">
+        <div class="xv2-embed-label">内嵌帖子</div>
+        <a class="xv2-embed-link" href="${escapeAttr(block.href)}" target="_blank" rel="noopener noreferrer nofollow">
+          <div class="xv2-embed-meta">${authorLine}${published}</div>
+          ${text}
+        </a>
+        ${media}
+      </aside>
+    `.trim();
   }
 
   const title = block.title ? `<div class="xv2-quote-card-title">${renderInlineText(block.title)}</div>` : "";
