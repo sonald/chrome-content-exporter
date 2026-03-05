@@ -1,7 +1,7 @@
 import DOMPurify from "dompurify";
 import type { ExtractorId } from "../shared/types";
 
-const STRIP_TAGS = ["script", "style", "noscript", "iframe", "form", "nav", "aside", "footer"];
+const STRIP_TAGS = ["script", "style", "noscript", "iframe", "form", "nav", "aside", "footer", "button"];
 const STRIP_SELECTORS = [
   ".advertisement",
   ".ads",
@@ -12,6 +12,9 @@ const STRIP_SELECTORS = [
   "[class*='share']",
   "[aria-label*='share' i]"
 ];
+const OPENAI_KEEP_READING_PATTERN = /^keep reading$/i;
+const OPENAI_VIEW_ALL_PATTERN = /^view all$/i;
+const OPENAI_LISTEN_TO_ARTICLE_PATTERN = /^listen to article$/i;
 
 const X_ALLOWED_TAGS = [
   "article",
@@ -113,6 +116,71 @@ function stripNoise(root: HTMLElement): void {
   }
 }
 
+function isOpenAiSite(siteName?: string): boolean {
+  const normalized = siteName?.trim().toLowerCase();
+  if (!normalized) {
+    return false;
+  }
+
+  return normalized === "openai" || normalized === "openai.com" || normalized.endsWith(".openai.com");
+}
+
+function stripInlineStyles(root: HTMLElement): void {
+  root.querySelectorAll<HTMLElement>("[style]").forEach((node) => node.removeAttribute("style"));
+}
+
+function stripOpenAiNoise(root: HTMLElement): void {
+  const normalize = (value: string): string => value.replace(/\s+/g, " ").trim();
+
+  for (const heading of Array.from(root.querySelectorAll("h1, h2, h3, h4"))) {
+    const headingText = normalize(heading.textContent ?? "");
+    if (!OPENAI_KEEP_READING_PATTERN.test(headingText)) {
+      continue;
+    }
+
+    const container = heading.closest("section, div, article");
+    if (container && container !== root) {
+      container.remove();
+    }
+  }
+
+  for (const link of Array.from(root.querySelectorAll("a[href]"))) {
+    const label = normalize(link.textContent ?? "");
+    if (!OPENAI_VIEW_ALL_PATTERN.test(label)) {
+      continue;
+    }
+
+    let container: HTMLElement | null = link.closest("div, section, article");
+    while (container && container !== root) {
+      const relatedLinks = container.querySelectorAll("a[href*='/index/']").length;
+      if (relatedLinks >= 2) {
+        container.remove();
+        break;
+      }
+
+      container = container.parentElement;
+    }
+  }
+
+  for (const node of Array.from(root.querySelectorAll("button, a, span, div, p"))) {
+    const text = normalize(node.textContent ?? "");
+    if (!OPENAI_LISTEN_TO_ARTICLE_PATTERN.test(text)) {
+      continue;
+    }
+
+    let container: HTMLElement | null = node.closest("div, section");
+    while (container && container !== root) {
+      const blockText = normalize(container.textContent ?? "");
+      const blockParagraphCount = container.querySelectorAll("p").length;
+      if (blockText.length <= 120 && blockParagraphCount === 0) {
+        container.remove();
+        break;
+      }
+      container = container.parentElement;
+    }
+  }
+}
+
 export interface CleanedHtml {
   contentHtml: string;
   textContent: string;
@@ -138,6 +206,7 @@ function sanitizeXTemplateHtml(rawHtml: string): string {
 export function cleanAndNormalizeHtml(rawHtml: string, baseUrl: string, options: CleanOptions = {}): CleanedHtml {
   const warnings: string[] = [];
   const minTextLength = options.minTextLength ?? 400;
+  const isOpenAi = isOpenAiSite(options.siteName);
   const isXTemplate = options.siteName?.toLowerCase() === "x" &&
     (options.extractorId === "x-status-v2" || options.extractorId === "x-article-v2");
   const parser = new DOMParser();
@@ -155,6 +224,10 @@ export function cleanAndNormalizeHtml(rawHtml: string, baseUrl: string, options:
 
   if (!isXTemplate) {
     stripNoise(root);
+    if (isOpenAi) {
+      stripOpenAiNoise(root);
+      stripInlineStyles(root);
+    }
   }
   normalizeLinksAndImages(root, baseUrl);
 

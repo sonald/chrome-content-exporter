@@ -121,4 +121,37 @@ describe("extract main", () => {
     expect(result.data?.layoutHint).toBe("site-arxiv");
     expect(result.data?.extractorId).toBe("generic");
   });
+
+  it("uses openai adapter and strips keep-reading style-heavy section", () => {
+    document.title = "Harness engineering: leveraging Codex in an agent-first world | OpenAI";
+    document.body.innerHTML = `
+      <main id="main">
+        <article>
+          <div>
+            <h1>Harness engineering: leveraging Codex in an agent-first world</h1>
+            <button>Listen to article</button>
+            <p>${"A".repeat(460)}</p>
+            <img src="/hero.png" style="color:transparent" />
+          </div>
+          <div>
+            <h2>Keep reading</h2>
+            <div style="aspect-ratio:1/1"></div>
+            <a href="/index/view-all/">View all</a>
+            <a href="/index/some-related-post/">Related post</a>
+          </div>
+        </article>
+      </main>
+    `;
+
+    const result = extractMainFromDocument(document, "https://openai.com/index/harness-engineering/");
+    expect(result.ok).toBe(true);
+    expect(result.data?.siteName).toBe("OpenAI");
+    expect(result.data?.contentHtml).toContain("Harness engineering");
+    expect(result.data?.contentHtml).not.toContain("Keep reading");
+    expect(result.data?.contentHtml).not.toContain("View all");
+    expect(result.data?.contentHtml).not.toContain("aspect-ratio");
+    expect(result.data?.contentHtml).not.toContain("Listen to article");
+    expect(result.data?.contentHtml).not.toContain("style=");
+    expect(result.data?.imageUrls).toContain("https://openai.com/hero.png");
+  });
 });

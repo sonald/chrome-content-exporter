@@ -33,4 +33,21 @@ describe("site adapters", () => {
     expect(result?.siteName).toBe("example.com");
     expect(result?.contentElement.tagName.toLowerCase()).toBe("article");
   });
+
+  it("matches openai index article container", () => {
+    document.body.innerHTML = `
+      <main id="main">
+        <article>
+          <h1>Harness engineering: leveraging Codex in an agent-first world</h1>
+          <p>${"A".repeat(420)}</p>
+        </article>
+      </main>
+    `;
+
+    const result = extractWithSiteAdapters(document, "https://openai.com/index/harness-engineering/");
+    expect(result).not.toBeNull();
+    expect(result?.siteName).toBe("OpenAI");
+    expect(result?.contentElement.tagName.toLowerCase()).toBe("article");
+    expect(result?.title).toContain("Harness engineering");
+  });
 });

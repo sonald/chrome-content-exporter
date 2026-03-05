@@ -554,10 +554,10 @@ function extractBlockRichContent(blockNode: Element, baseUrl: string): { text: s
       .filter((item) => item.text.length > 0);
 
     if (parts.length > 0) {
-      const text = normalizeVisibleText(parts.map((item) => item.text).join("\n"));
+      const text = normalizeVisibleText(parts.map((item) => item.text).join(""));
       const hasHtml = parts.some((item) => Boolean(item.html));
       const html = hasHtml
-        ? parts.map((item) => item.html?.trim() || renderPlainInlineHtml(item.text)).join("<br />")
+        ? parts.map((item) => item.html?.trim() || renderPlainInlineHtml(item.text)).join("")
         : undefined;
 
       return { text, html };

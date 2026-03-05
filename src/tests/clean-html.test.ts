@@ -50,4 +50,34 @@ describe("clean html", () => {
     expect(result.contentHtml).toContain("https://x.com/status/1");
     expect(result.imageUrls).toEqual(["https://x.com/media/one.jpg"]);
   });
+
+  it("removes openai keep-reading area and inline styles", () => {
+    const rawHtml = `
+      <article>
+        <div>
+          <h1>Harness engineering</h1>
+          <p>正文第一段。</p>
+          <img src="/hero.png" style="color:transparent" />
+        </div>
+        <div>
+          <h2>Keep reading</h2>
+          <div style="aspect-ratio:1/1"></div>
+          <a href="/index/view-all/">View all</a>
+          <a href="/index/inside-openai/">Inside OpenAI’s in-house data agent</a>
+        </div>
+      </article>
+    `;
+
+    const result = cleanAndNormalizeHtml(rawHtml, "https://openai.com/index/harness-engineering/", {
+      siteName: "OpenAI",
+      minTextLength: 1
+    });
+
+    expect(result.contentHtml).toContain("Harness engineering");
+    expect(result.contentHtml).not.toContain("Keep reading");
+    expect(result.contentHtml).not.toContain("View all");
+    expect(result.contentHtml).not.toContain("aspect-ratio");
+    expect(result.contentHtml).not.toContain("style=");
+    expect(result.imageUrls).toContain("https://openai.com/hero.png");
+  });
 });
