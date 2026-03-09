@@ -280,6 +280,10 @@ function escapeHtml(value: string): string {
     .replace(/'/g, "&#39;");
 }
 
+function escapeAttr(value: string): string {
+  return escapeHtml(value);
+}
+
 function renderPlainInlineHtml(text: string): string {
   return escapeHtml(text).replace(/\n/g, "<br />");
 }
@@ -341,6 +345,7 @@ interface XExtractedRichContent {
 interface XExtractedCodeContent {
   text: string;
   language?: string;
+  html?: string;
 }
 
 function getTopLevelImmersiveTranslationNodes(root: Element): Element[] {
@@ -472,6 +477,76 @@ function splitMergedCodeLanguage(text: string): XExtractedCodeContent | null {
   };
 }
 
+function sanitizeCodeStyleValue(styleValue: string): string {
+  const safeRules: string[] = [];
+
+  for (const declaration of styleValue.split(";")) {
+    const [rawProperty, ...rawValueParts] = declaration.split(":");
+    const property = rawProperty?.trim().toLowerCase();
+    const value = rawValueParts.join(":").trim();
+    if (!property || !value) {
+      continue;
+    }
+
+    const normalizedValue = value.replace(/\s+/g, " ");
+    const isColorValue = /^(#[0-9a-f]{3,8}|rgba?\([\d\s.,%]+\)|hsla?\([\d\s.,%]+\)|[a-z]+)$/i.test(normalizedValue);
+
+    if ((property === "color" || property === "background-color") && isColorValue) {
+      safeRules.push(`${property}:${normalizedValue}`);
+      continue;
+    }
+
+    if (property === "font-weight" && /^(normal|bold|[1-9]00)$/i.test(normalizedValue)) {
+      safeRules.push(`${property}:${normalizedValue}`);
+      continue;
+    }
+
+    if (property === "font-style" && /^(normal|italic|oblique)$/i.test(normalizedValue)) {
+      safeRules.push(`${property}:${normalizedValue}`);
+      continue;
+    }
+
+    if (property === "text-decoration" && /^(none|underline|line-through|underline line-through)$/i.test(normalizedValue)) {
+      safeRules.push(`${property}:${normalizedValue}`);
+    }
+  }
+
+  return safeRules.join("; ");
+}
+
+function serializeCodeNode(node: Node): string {
+  if (node.nodeType === Node.TEXT_NODE) {
+    return escapeHtml(node.textContent ?? "");
+  }
+
+  if (node.nodeType !== Node.ELEMENT_NODE) {
+    return "";
+  }
+
+  const element = node as Element;
+  const tag = element.tagName.toLowerCase();
+  if (tag === "br") {
+    return "<br />";
+  }
+
+  if (tag !== "span") {
+    return Array.from(element.childNodes).map((child) => serializeCodeNode(child)).join("");
+  }
+
+  const className = (element.getAttribute("class") ?? "")
+    .split(/\s+/)
+    .filter(Boolean)
+    .filter((token) => /^[a-z0-9_-]+$/i.test(token))
+    .join(" ");
+  const style = sanitizeCodeStyleValue(element.getAttribute("style") ?? "");
+  const attrs = [className ? `class="${escapeAttr(className)}"` : "", style ? `style="${escapeAttr(style)}"` : ""]
+    .filter(Boolean)
+    .join(" ");
+  const body = Array.from(element.childNodes).map((child) => serializeCodeNode(child)).join("");
+
+  return attrs ? `<span ${attrs}>${body}</span>` : `<span>${body}</span>`;
+}
+
 function hasCodeBlockSignals(blockNode: Element): boolean {
   const className = blockNode.getAttribute("class") ?? "";
   if (className.includes("longform-code-block") || blockNode.querySelector("pre, code")) {
@@ -515,9 +590,11 @@ function extractCodeBlockContent(blockNode: Element): XExtractedCodeContent {
 
   const codeElement = clone.querySelector("pre code, pre, code");
   if (codeElement) {
+    const html = Array.from(codeElement.childNodes).map((child) => serializeCodeNode(child)).join("").trim();
     return {
       text: normalizeVisibleText(codeElement.textContent ?? ""),
-      language: attrLanguage?.toLowerCase()
+      language: attrLanguage?.toLowerCase(),
+      html: html || undefined
     };
   }
 
@@ -1161,7 +1238,8 @@ function extractXArticleBodyBlocks(richRoot: Element, baseUrl: string): XCanonic
           blocks.push({
             kind: "code",
             text: code.text,
-            language: code.language
+            language: code.language,
+            html: code.html
           });
         } else {
           blocks.push({

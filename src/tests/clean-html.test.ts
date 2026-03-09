@@ -51,6 +51,27 @@ describe("clean html", () => {
     expect(result.imageUrls).toEqual(["https://x.com/media/one.jpg"]);
   });
 
+  it("keeps sanitized inline styles only inside x code blocks", () => {
+    const rawHtml = `
+      <article class="xv2-root" data-source-type="article">
+        <div class="xv2-code-block">
+          <pre class="xv2-code"><code><span class="token keyword" style="color: rgb(168, 85, 247); position: fixed;">CREATE</span></code></pre>
+        </div>
+        <p class="xv2-paragraph"><span style="color: red;">正文</span></p>
+      </article>
+    `;
+
+    const result = cleanAndNormalizeHtml(rawHtml, "https://x.com/demo/article/1", {
+      siteName: "X",
+      extractorId: "x-article-v2",
+      minTextLength: 1
+    });
+
+    expect(result.contentHtml).toContain("color: rgb(168, 85, 247)");
+    expect(result.contentHtml).not.toContain("position: fixed");
+    expect(result.contentHtml).not.toContain("<span style=\"color: red;\">正文</span>");
+  });
+
   it("removes openai keep-reading area and inline styles", () => {
     const rawHtml = `
       <article>

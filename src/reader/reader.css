@@ -314,6 +314,55 @@ body {
   line-height: 1.7;
 }
 
+.article.site-x-v2 .xv2-code code {
+  display: block;
+  white-space: pre;
+}
+
+.article.site-x-v2 .xv2-code .token.comment,
+.article.site-x-v2 .xv2-code .hljs-comment,
+.article.site-x-v2 .xv2-code .comment {
+  color: #6b7280;
+  font-style: italic;
+}
+
+.article.site-x-v2 .xv2-code .token.keyword,
+.article.site-x-v2 .xv2-code .hljs-keyword,
+.article.site-x-v2 .xv2-code .keyword,
+.article.site-x-v2 .xv2-code .token.operator.keyword {
+  color: #a21caf;
+}
+
+.article.site-x-v2 .xv2-code .token.string,
+.article.site-x-v2 .xv2-code .hljs-string,
+.article.site-x-v2 .xv2-code .string {
+  color: #0f766e;
+}
+
+.article.site-x-v2 .xv2-code .token.number,
+.article.site-x-v2 .xv2-code .hljs-number,
+.article.site-x-v2 .xv2-code .number,
+.article.site-x-v2 .xv2-code .token.boolean,
+.article.site-x-v2 .xv2-code .hljs-literal {
+  color: #c2410c;
+}
+
+.article.site-x-v2 .xv2-code .token.function,
+.article.site-x-v2 .xv2-code .hljs-title.function_,
+.article.site-x-v2 .xv2-code .function,
+.article.site-x-v2 .xv2-code .token.class-name,
+.article.site-x-v2 .xv2-code .hljs-title.class_ {
+  color: #1d4ed8;
+}
+
+.article.site-x-v2 .xv2-code .token.punctuation,
+.article.site-x-v2 .xv2-code .hljs-punctuation,
+.article.site-x-v2 .xv2-code .punctuation,
+.article.site-x-v2 .xv2-code .token.operator,
+.article.site-x-v2 .xv2-code .hljs-operator {
+  color: #4b5563;
+}
+
 .article.site-x-v2 .xv2-translation {
   margin-top: -2px;
   margin-bottom: 4px;

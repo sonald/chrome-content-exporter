@@ -51,6 +51,7 @@ const X_ALLOWED_TAGS = [
 
 const X_ALLOWED_ATTRS = [
   "class",
+  "style",
   "href",
   "src",
   "alt",
@@ -129,6 +130,41 @@ function stripInlineStyles(root: HTMLElement): void {
   root.querySelectorAll<HTMLElement>("[style]").forEach((node) => node.removeAttribute("style"));
 }
 
+function sanitizeCodeStyleValue(styleValue: string): string {
+  const safeRules: string[] = [];
+
+  for (const declaration of styleValue.split(";")) {
+    const [rawProperty, ...rawValueParts] = declaration.split(":");
+    const property = rawProperty?.trim().toLowerCase();
+    const value = rawValueParts.join(":").trim().replace(/\s+/g, " ");
+    if (!property || !value) {
+      continue;
+    }
+
+    const isColorValue = /^(#[0-9a-f]{3,8}|rgba?\([\d\s.,%]+\)|hsla?\([\d\s.,%]+\)|[a-z]+)$/i.test(value);
+    if ((property === "color" || property === "background-color") && isColorValue) {
+      safeRules.push(`${property}: ${value}`);
+      continue;
+    }
+
+    if (property === "font-weight" && /^(normal|bold|[1-9]00)$/i.test(value)) {
+      safeRules.push(`${property}: ${value}`);
+      continue;
+    }
+
+    if (property === "font-style" && /^(normal|italic|oblique)$/i.test(value)) {
+      safeRules.push(`${property}: ${value}`);
+      continue;
+    }
+
+    if (property === "text-decoration" && /^(none|underline|line-through|underline line-through)$/i.test(value)) {
+      safeRules.push(`${property}: ${value}`);
+    }
+  }
+
+  return safeRules.join("; ");
+}
+
 function stripOpenAiNoise(root: HTMLElement): void {
   const normalize = (value: string): string => value.replace(/\s+/g, " ").trim();
 
@@ -195,12 +231,35 @@ interface CleanOptions {
 }
 
 function sanitizeXTemplateHtml(rawHtml: string): string {
-  return DOMPurify.sanitize(rawHtml, {
+  const sanitized = DOMPurify.sanitize(rawHtml, {
     ALLOWED_TAGS: X_ALLOWED_TAGS,
     ALLOWED_ATTR: X_ALLOWED_ATTRS,
     FORBID_TAGS: ["script", "iframe", "object", "embed", "svg", "canvas", "video"],
-    FORBID_ATTR: ["onerror", "onload", "onclick", "style"]
+    FORBID_ATTR: ["onerror", "onload", "onclick"]
   }) as string;
+
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(`<article>${sanitized}</article>`, "text/html");
+  const root = doc.querySelector("article");
+  if (!root) {
+    return sanitized;
+  }
+
+  root.querySelectorAll<HTMLElement>("[style]").forEach((node) => {
+    if (!node.closest(".xv2-code")) {
+      node.removeAttribute("style");
+      return;
+    }
+
+    const sanitizedStyle = sanitizeCodeStyleValue(node.getAttribute("style") ?? "");
+    if (sanitizedStyle) {
+      node.setAttribute("style", sanitizedStyle);
+    } else {
+      node.removeAttribute("style");
+    }
+  });
+
+  return root.innerHTML;
 }
 
 export function cleanAndNormalizeHtml(rawHtml: string, baseUrl: string, options: CleanOptions = {}): CleanedHtml {

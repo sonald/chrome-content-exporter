@@ -98,7 +98,8 @@ function renderBlock(block: XCanonicalBlock): string {
 
   if (block.kind === "code") {
     const language = block.language ? `<div class="xv2-code-header">${escapeHtml(block.language)}</div>` : "";
-    return `<div class="xv2-code-block">${language}<pre class="xv2-code"><code>${escapeHtml(block.text)}</code></pre></div>`;
+    const body = block.html?.trim() ? block.html : escapeHtml(block.text);
+    return `<div class="xv2-code-block">${language}<pre class="xv2-code"><code>${body}</code></pre></div>`;
   }
 
   if (block.kind === "list") {

@@ -42,6 +42,7 @@ export type XCanonicalBlock =
       kind: "code";
       text: string;
       language?: string;
+      html?: string;
     }
   | {
       kind: "media";

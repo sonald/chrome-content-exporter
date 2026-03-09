@@ -164,6 +164,36 @@ describe("extract main", () => {
     expect(result.data?.contentHtml).not.toContain("sqlCREATE TABLE");
   });
 
+  it("preserves safe syntax-highlight spans inside real code blocks", () => {
+    document.title = "X";
+    document.body.innerHTML = `
+      <div data-testid="twitterArticleReadView">
+        <div data-testid="twitter-article-title">Code example</div>
+        <div data-testid="User-Name">
+          <span>Horoshi</span>
+          <span>@KatanaLarp</span>
+        </div>
+        <div data-testid="twitterArticleRichTextView">
+          <div data-block="true" class="longform-unstyled">
+            <span data-text="true">This article includes a highlighted code example and enough prose to satisfy the extraction minimum length without relying on media blocks alone.</span>
+          </div>
+          <div data-block="true" class="longform-code-block">
+            <pre data-language="sql"><code><span class="token keyword" style="color: rgb(168, 85, 247)">CREATE</span> <span class="token keyword" style="color: rgb(168, 85, 247)">TABLE</span> test;</code></pre>
+          </div>
+          <div data-block="true" class="longform-unstyled">
+            <span data-text="true">The highlighted SQL keywords should remain colored after export, while non-code content should still go through the existing safe normalization path.</span>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const result = extractMainFromDocument(document, "https://x.com/KatanaLarp/article/2029928471632224486");
+    expect(result.ok).toBe(true);
+    expect(result.data?.contentHtml).toContain("token keyword");
+    expect(result.data?.contentHtml).toContain("style=\"color: rgb(168, 85, 247)\"");
+    expect(result.data?.contentHtml).toContain(">CREATE<");
+  });
+
   it("does not turn prose with inline code references into code blocks", () => {
     document.title = "X";
     document.body.innerHTML = `
