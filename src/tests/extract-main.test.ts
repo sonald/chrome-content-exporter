@@ -284,4 +284,68 @@ describe("extract main", () => {
     expect(result.data?.contentHtml).not.toContain("style=");
     expect(result.data?.imageUrls).toContain("https://openai.com/hero.png");
   });
+
+  it("uses medium v1 extraction with semantic renderer output", () => {
+    document.title = "Training a Latent Diffusion Model From Scratch | Medium";
+    document.head.innerHTML = `
+      <meta name="author" content="Geronimo" />
+      <meta property="article:published_time" content="2025-06-15T06:44:34.154Z" />
+      <meta property="og:description" content="A Hands-On Journey" />
+    `;
+    document.body.innerHTML = `
+      <article>
+        <h1>
+          Training a Latent Diffusion Model From Scratch
+          <span class="notranslate immersive-translate-target-wrapper" data-immersive-translate-translation-element-mark="1">
+            <span class="notranslate immersive-translate-target-inner">从零开始训练潜在扩散模型</span>
+          </span>
+        </h1>
+        <h2>A Hands-On Journey</h2>
+        <p>Diffusion models amazed me, but I didn’t understand how they worked.</p>
+        <p>扩散模型让我惊叹，但我并不真正理解它们的工作方式。</p>
+        <figure>
+          <button type="button">Press enter or click to view image in full size</button>
+          <img src="/images/cover.png" alt="cover" />
+          <figcaption>
+            Samples of the model.
+            <span class="notranslate immersive-translate-target-wrapper" data-immersive-translate-translation-element-mark="1">
+              <span class="notranslate immersive-translate-target-inner">模型样本图。</span>
+            </span>
+          </figcaption>
+        </figure>
+        <p>I will refer to <code>PIL_to_latent</code> later in this article.</p>
+        <pre>from PIL import Image\nprint("hello")</pre>
+        <blockquote><p>What is diffusion?</p></blockquote>
+        <a href="https://github.com/geronimi73/Hana">
+          <h2>GitHub - geronimi73/Hana</h2>
+          <h3>A Sana-like text-to-image model trained from scratch.</h3>
+          <p>github.com</p>
+        </a>
+        <p>If you liked this blog post, make me happy by clapping.</p>
+      </article>
+    `;
+
+    const result = extractMainFromDocument(document, "https://medium.com/@geronimo7/training-a-latent-diffusion-model-from-scratch-897c7b77ece9");
+    expect(result.ok).toBe(true);
+    expect(result.data?.siteName).toBe("Medium");
+    expect(result.data?.extractorId).toBe("medium-v1");
+    expect(result.data?.layoutHint).toBe("site-medium");
+    expect(result.data?.byline).toBe("Geronimo");
+    expect(result.data?.publishedTime).toBe("2025-06-15T06:44:34.154Z");
+    expect(result.data?.contentHtml).toContain("mdv1-root");
+    expect(result.data?.contentHtml).toContain("mdv1-title");
+    expect(result.data?.contentHtml).toContain("mdv1-translation-title");
+    expect(result.data?.contentHtml).toContain("mdv1-translation-paragraph");
+    expect(result.data?.contentHtml).toContain("mdv1-figure");
+    expect(result.data?.contentHtml).toContain("mdv1-figcaption");
+    expect(result.data?.contentHtml).toContain("模型样本图");
+    expect(result.data?.contentHtml).toContain("mdv1-code-block");
+    expect(result.data?.contentHtml.match(/mdv1-code-block/g)?.length ?? 0).toBe(1);
+    expect(result.data?.contentHtml).toContain("from PIL import Image");
+    expect(result.data?.contentHtml).toContain("PIL_to_latent");
+    expect(result.data?.contentHtml).toContain("mdv1-link-card");
+    expect(result.data?.contentHtml).not.toContain("make me happy by clapping");
+    expect(result.data?.imageUrls).toContain("https://medium.com/images/cover.png");
+    expect(result.data?.warnings.join(" ")).toContain("Medium 文章专用提取逻辑（v1）");
+  });
 });

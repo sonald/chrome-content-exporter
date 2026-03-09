@@ -71,6 +71,10 @@ function applyAppearanceSettings(settings: ExportAppearanceSettings): void {
       font-size: ${17 * readerScale}px;
     }
 
+    .article.site-medium {
+      font-size: ${17 * readerScale}px;
+    }
+
     @media print {
       .article {
         font-size: ${12 * printScale}pt;
@@ -81,6 +85,10 @@ function applyAppearanceSettings(settings: ExportAppearanceSettings): void {
       }
 
       .article.site-arxiv {
+        font-size: ${11.5 * printScale}pt;
+      }
+
+      .article.site-medium {
         font-size: ${11.5 * printScale}pt;
       }
 
@@ -229,6 +237,7 @@ function renderArticle(data: ExtractedArticle): void {
   if (articleContentNode) {
     articleContentNode.classList.toggle("site-arxiv", data.layoutHint === "site-arxiv" || data.siteName?.toLowerCase() === "arxiv");
     articleContentNode.classList.toggle("site-x-v2", data.layoutHint === "site-x-v2");
+    articleContentNode.classList.toggle("site-medium", data.layoutHint === "site-medium");
     articleContentNode.innerHTML = data.contentHtml;
   }
 

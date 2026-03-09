@@ -1,6 +1,6 @@
 export type ExportFormat = "print-pdf" | "image-pdf" | "epub-offline" | "long-image";
-export type ExtractorId = "generic" | "x-status-v2" | "x-article-v2";
-export type LayoutHint = "default" | "site-arxiv" | "site-x-v2";
+export type ExtractorId = "generic" | "x-status-v2" | "x-article-v2" | "medium-v1";
+export type LayoutHint = "default" | "site-arxiv" | "site-x-v2" | "site-medium";
 
 export interface ExportAppearanceSettings {
   readerFontScale: number;

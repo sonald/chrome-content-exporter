@@ -6,6 +6,8 @@ import {
   type RuntimeResponse
 } from "../shared/types";
 import { cleanAndNormalizeHtml } from "./clean-html";
+import type { MediumCanonicalBlock, MediumCanonicalDoc } from "./medium-canonical-model";
+import { renderMediumCanonicalDoc } from "./medium-renderer";
 import { extractWithSiteAdapters } from "./site-adapters";
 import type { XCanonicalBlock, XCanonicalDoc, XMediaItem } from "./x-canonical-model";
 import { renderXCanonicalDoc } from "./x-renderer";
@@ -15,6 +17,7 @@ const TEST_HOOK_QUERY_PARAM = "__ce_test_hook";
 const TEST_TRIGGER_MESSAGE = "CONTENT_EXPORTER_TEST_TRIGGER";
 const TEST_TRIGGER_RESULT_MESSAGE = "CONTENT_EXPORTER_TEST_TRIGGER_RESULT";
 const X_EXTRACTION_FAILURE_MESSAGE = "该 X 页面当前无法稳定提取正文（可能需要登录或页面结构已变化）。建议使用浏览器原生打印。";
+const MEDIUM_EXTRACTION_FAILURE_MESSAGE = "该 Medium 页面当前无法稳定提取正文。已尝试回退通用提取。";
 const X_EXTRACTION_RETRY_ATTEMPTS = 8;
 const X_EXTRACTION_RETRY_DELAY_MS = 500;
 
@@ -71,6 +74,11 @@ const IMMERSIVE_TRANSLATION_INNER_SELECTOR = [
   "[class*='immersive-translate-target-inner']",
   "[class*='immersive-translate-target-translation-inline-wrapper']"
 ].join(",");
+const MEDIUM_IMAGE_PROMPT_PATTERN = /^press enter or click to view image in full size$/i;
+const MEDIUM_RESPONSE_HEADING_PATTERN = /^no responses yet$/i;
+const MEDIUM_CTA_PATTERN = /if you liked this blog post|make me happy by clapping|leave a comment please/i;
+const MEDIUM_READING_TIME_PATTERN = /\b\d+\s+min read\b/i;
+const MEDIUM_ACTION_LABEL_PATTERN = /^(?:listen|share|follow|clap|responses?|bookmark|add to list(?: bookmark button)?|member-only story)$/i;
 
 interface XStatusMeta {
   handle?: string;
@@ -134,6 +142,16 @@ function isXArticleUrl(url: string): boolean {
   try {
     const parsed = new URL(url);
     return isXHost(parsed.hostname) && /^\/[^/]+\/article\/\d+/.test(parsed.pathname);
+  } catch {
+    return false;
+  }
+}
+
+function isMediumUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    const host = parsed.hostname.toLowerCase();
+    return host === "medium.com" || host.endsWith(".medium.com");
   } catch {
     return false;
   }
@@ -286,6 +304,23 @@ function escapeAttr(value: string): string {
 
 function renderPlainInlineHtml(text: string): string {
   return escapeHtml(text).replace(/\n/g, "<br />");
+}
+
+function extractTextWithBreaks(node: Node): string {
+  if (node.nodeType === Node.TEXT_NODE) {
+    return node.textContent ?? "";
+  }
+
+  if (node.nodeType !== Node.ELEMENT_NODE) {
+    return "";
+  }
+
+  const element = node as Element;
+  if (element.tagName.toLowerCase() === "br") {
+    return "\n";
+  }
+
+  return Array.from(element.childNodes).map((child) => extractTextWithBreaks(child)).join("");
 }
 
 function serializeInlineNode(node: Node, baseUrl: string): string {
@@ -1450,6 +1485,417 @@ function collectXImageUrls(doc: XCanonicalDoc): string[] {
   return toUnique(images, (src) => src);
 }
 
+type MediumTranslatableBlock = Extract<MediumCanonicalBlock, { kind: "heading" | "paragraph" | "quote" }>;
+
+function extractMediumReadingTime(article: Element): string | undefined {
+  const normalized = normalizeVisibleText(article.textContent ?? "");
+  return normalized.match(MEDIUM_READING_TIME_PATTERN)?.[0];
+}
+
+function isMediumLinkCard(anchor: Element): boolean {
+  if (anchor.tagName.toLowerCase() !== "a" || !anchor.getAttribute("href")) {
+    return false;
+  }
+
+  if (anchor.parentElement?.closest("p, li, blockquote, figcaption")) {
+    return false;
+  }
+
+  const hasStructuredChildren = Boolean(anchor.querySelector("h2, h3, h4, p"));
+  const textLength = normalizeVisibleText(anchor.textContent ?? "").length;
+  return hasStructuredChildren && textLength >= 24;
+}
+
+function isMediumNoiseNode(node: Element): boolean {
+  if (node.closest("nav, footer, contentinfo, aside")) {
+    return true;
+  }
+
+  const tag = node.tagName.toLowerCase();
+  if (tag === "figure" || tag === "hr" || tag === "pre" || tag === "ul" || tag === "ol") {
+    return false;
+  }
+
+  const text = normalizeVisibleText(node.textContent ?? "");
+  if (!text) {
+    return true;
+  }
+
+  if (text.length <= 24 && (MEDIUM_ACTION_LABEL_PATTERN.test(text) || /^\d+$/.test(text))) {
+    return true;
+  }
+
+  if (tag === "p" && MEDIUM_CTA_PATTERN.test(text)) {
+    return true;
+  }
+
+  if (/^h[2-4]$/i.test(node.tagName) && MEDIUM_RESPONSE_HEADING_PATTERN.test(text)) {
+    return true;
+  }
+
+  return false;
+}
+
+function isMediumBodyStartCandidate(node: Element): boolean {
+  const tag = node.tagName.toLowerCase();
+  if (tag === "figure" || tag === "pre" || tag === "blockquote" || tag === "ul" || tag === "ol" || tag === "hr") {
+    return true;
+  }
+
+  if (tag === "a") {
+    return isMediumLinkCard(node);
+  }
+
+  const text = normalizeVisibleText(node.textContent ?? "");
+  if (!text) {
+    return false;
+  }
+
+  if (tag === "p") {
+    return text.length >= 32 || /[.!?。！？:：]/.test(text) || /[A-Za-z0-9_]+\([^)]*\)/.test(text);
+  }
+
+  if (/^h[2-4]$/.test(tag)) {
+    return text.length >= 6 && !MEDIUM_ACTION_LABEL_PATTERN.test(text);
+  }
+
+  return false;
+}
+
+function findMediumSubtitleNode(article: Element, doc: Document, titleNode?: Element | null): Element | null {
+  const candidates = Array.from(article.querySelectorAll("h2"));
+  if (!titleNode || candidates.length === 0) {
+    return null;
+  }
+
+  const description = getMetaContent(doc, [
+    "meta[property='og:description']",
+    "meta[name='twitter:description']",
+    "meta[name='description']"
+  ]);
+  const firstBodyBlock = article.querySelector("p, blockquote, pre, figure, ul, ol, hr");
+
+  const matchingMeta = description
+    ? candidates.find((node) => normalizeComparableText(node.textContent ?? "") === normalizeComparableText(description))
+    : undefined;
+  if (matchingMeta && (!firstBodyBlock || matchingMeta.compareDocumentPosition(firstBodyBlock) & Node.DOCUMENT_POSITION_FOLLOWING)) {
+    return matchingMeta;
+  }
+
+  return candidates.find((node) => {
+    if (node === titleNode || node.closest("a[href]")) {
+      return false;
+    }
+
+    if (firstBodyBlock && !(node.compareDocumentPosition(firstBodyBlock) & Node.DOCUMENT_POSITION_FOLLOWING)) {
+      return false;
+    }
+
+    return normalizeVisibleText(node.textContent ?? "").length > 0;
+  }) ?? null;
+}
+
+function extractMediumFigureBlock(figure: Element, baseUrl: string): Extract<MediumCanonicalBlock, { kind: "figure" }> | null {
+  const clone = figure.cloneNode(true) as HTMLElement;
+  clone.querySelectorAll("button, [role='button']").forEach((node) => node.remove());
+
+  const image = clone.querySelector("img[src]");
+  const rawSrc = image instanceof HTMLImageElement ? (image.currentSrc || image.getAttribute("src") || "") : "";
+  if (!rawSrc) {
+    return null;
+  }
+
+  const captionNode = clone.querySelector("figcaption");
+  const captionRich = captionNode ? extractBlockRichContent(captionNode, baseUrl) : null;
+  const captionText = captionRich?.text && !MEDIUM_IMAGE_PROMPT_PATTERN.test(captionRich.text) ? captionRich.text : undefined;
+
+  return {
+    kind: "figure",
+    src: absolutize(rawSrc, baseUrl),
+    alt: image?.getAttribute("alt") ?? undefined,
+    href: image?.closest("a[href]")?.getAttribute("href") ? absolutize(image.closest("a[href]")?.getAttribute("href") ?? "", baseUrl) : undefined,
+    captionText,
+    captionHtml: captionText ? captionRich?.html : undefined,
+    captionTranslationText: captionText ? captionRich?.translationText : undefined,
+    captionTranslationHtml: captionText ? captionRich?.translationHtml : undefined
+  };
+}
+
+function extractMediumLinkCard(anchor: Element, baseUrl: string): Extract<MediumCanonicalBlock, { kind: "link-card" }> | null {
+  const href = anchor.getAttribute("href");
+  if (!href) {
+    return null;
+  }
+
+  const title = normalizeVisibleText(
+    anchor.querySelector("h2, h3, h4")?.textContent ?? anchor.querySelector("strong")?.textContent ?? ""
+  );
+  const text = normalizeVisibleText(
+    anchor.querySelector("p")?.textContent ?? anchor.querySelector("h3, h4")?.textContent ?? anchor.textContent ?? ""
+  );
+  const absoluteHref = absolutize(href, baseUrl);
+
+  let domain: string | undefined;
+  try {
+    domain = new URL(absoluteHref).hostname.replace(/^www\./, "");
+  } catch {
+    domain = undefined;
+  }
+
+  return {
+    kind: "link-card",
+    href: absoluteHref,
+    title: title || undefined,
+    text: text && text !== title && text !== domain ? summarize(text, 220) : undefined,
+    domain
+  };
+}
+
+function isMediumTranslatableBlock(block: MediumCanonicalBlock): block is MediumTranslatableBlock {
+  return block.kind === "heading" || block.kind === "paragraph" || block.kind === "quote";
+}
+
+function hasCompatibleMediumTranslationShape(current: MediumTranslatableBlock, next: MediumTranslatableBlock): boolean {
+  if (current.kind === next.kind) {
+    return current.kind !== "heading" || next.kind !== "heading" || current.level === next.level;
+  }
+
+  return (current.kind === "heading" || current.kind === "quote") && next.kind === "paragraph";
+}
+
+function isLikelyMediumTranslationPair(current: MediumTranslatableBlock, next: MediumTranslatableBlock): boolean {
+  if (current.translationText || !hasCompatibleMediumTranslationShape(current, next)) {
+    return false;
+  }
+
+  if (!isLikelySourceText(current.text) || !isLikelyTranslationText(next.text)) {
+    return false;
+  }
+
+  const sourceLength = Math.max(normalizeVisibleText(current.text).replace(/\s+/g, "").length, 1);
+  const translationLength = normalizeVisibleText(next.text).replace(/\s+/g, "").length;
+  const ratio = translationLength / sourceLength;
+
+  return ratio >= 0.15 && ratio <= 3.2;
+}
+
+function applyMediumTranslationPairs(blocks: MediumCanonicalBlock[]): MediumCanonicalBlock[] {
+  const paired: MediumCanonicalBlock[] = [];
+
+  for (let index = 0; index < blocks.length; index += 1) {
+    const current = blocks[index];
+    const next = blocks[index + 1];
+
+    if (!current) {
+      continue;
+    }
+
+    if (!next || !isMediumTranslatableBlock(current) || !isMediumTranslatableBlock(next)) {
+      paired.push(current);
+      continue;
+    }
+
+    if (!isLikelyMediumTranslationPair(current, next)) {
+      paired.push(current);
+      continue;
+    }
+
+    paired.push({
+      ...current,
+      translationText: next.text,
+      translationHtml: next.html
+    });
+    index += 1;
+  }
+
+  return paired;
+}
+
+function extractMediumBodyBlocks(
+  article: Element,
+  baseUrl: string,
+  titleNode?: Element | null,
+  subtitleNode?: Element | null
+): MediumCanonicalBlock[] {
+  const selectors = "h1,h2,h3,h4,p,blockquote,pre,figure,hr,ul,ol,a[href]";
+  const candidates = Array.from(article.querySelectorAll(selectors)).filter((node) => {
+    if (node === titleNode || node === subtitleNode || isMediumNoiseNode(node)) {
+      return false;
+    }
+
+    const tag = node.tagName.toLowerCase();
+    const cardAncestor = node.parentElement?.closest("a[href]");
+    if (cardAncestor && isMediumLinkCard(cardAncestor)) {
+      return false;
+    }
+
+    if (tag === "a") {
+      return isMediumLinkCard(node);
+    }
+
+    if (node.parentElement?.closest("figure, pre, blockquote")) {
+      return false;
+    }
+
+    if (!["ul", "ol"].includes(tag) && node.parentElement?.closest("ul, ol")) {
+      return false;
+    }
+
+    return true;
+  });
+
+  const blocks: MediumCanonicalBlock[] = [];
+  const startIndex = candidates.findIndex((node) => isMediumBodyStartCandidate(node));
+  const bodyCandidates = startIndex >= 0 ? candidates.slice(startIndex) : candidates;
+
+  for (const node of bodyCandidates) {
+    const tag = node.tagName.toLowerCase();
+
+    if (tag === "h2" || tag === "h3" || tag === "h4") {
+      const rich = extractBlockRichContent(node, baseUrl);
+      if (!rich.text) {
+        continue;
+      }
+
+      blocks.push({
+        kind: "heading",
+        level: tag === "h2" ? 2 : tag === "h3" ? 3 : 4,
+        text: rich.text,
+        html: rich.html,
+        translationText: rich.translationText,
+        translationHtml: rich.translationHtml
+      });
+      continue;
+    }
+
+    if (tag === "p") {
+      const rich = extractBlockRichContent(node, baseUrl);
+      if (!rich.text || MEDIUM_CTA_PATTERN.test(rich.text)) {
+        continue;
+      }
+
+      blocks.push({
+        kind: "paragraph",
+        text: rich.text,
+        html: rich.html,
+        translationText: rich.translationText,
+        translationHtml: rich.translationHtml
+      });
+      continue;
+    }
+
+    if (tag === "blockquote") {
+      const rich = extractBlockRichContent(node, baseUrl);
+      if (!rich.text) {
+        continue;
+      }
+
+      blocks.push({
+        kind: "quote",
+        text: rich.text,
+        html: rich.html,
+        translationText: rich.translationText,
+        translationHtml: rich.translationHtml
+      });
+      continue;
+    }
+
+    if (tag === "pre") {
+      const text = normalizeVisibleText(extractTextWithBreaks(node));
+      if (!text) {
+        continue;
+      }
+
+      blocks.push({
+        kind: "code",
+        text
+      });
+      continue;
+    }
+
+    if (tag === "figure") {
+      const figure = extractMediumFigureBlock(node, baseUrl);
+      if (figure) {
+        blocks.push(figure);
+      }
+      continue;
+    }
+
+    if (tag === "hr") {
+      blocks.push({ kind: "divider" });
+      continue;
+    }
+
+    if (tag === "ul" || tag === "ol") {
+      const items = Array.from(node.querySelectorAll(":scope > li"))
+        .map((item) => normalizeVisibleText(item.textContent ?? ""))
+        .filter(Boolean);
+      if (items.length === 0) {
+        continue;
+      }
+
+      blocks.push({
+        kind: "list",
+        ordered: tag === "ol",
+        items
+      });
+      continue;
+    }
+
+    if (tag === "a") {
+      const card = extractMediumLinkCard(node, baseUrl);
+      if (card) {
+        blocks.push(card);
+      }
+    }
+  }
+
+  return applyMediumTranslationPairs(blocks);
+}
+
+function collectMediumTextContent(doc: MediumCanonicalDoc): string {
+  return normalizeVisibleText(
+    [
+      doc.title,
+      doc.titleTranslationText,
+      doc.subtitle,
+      doc.subtitleTranslationText,
+      ...doc.blocks.map((block) => {
+        if (block.kind === "heading" || block.kind === "paragraph" || block.kind === "quote") {
+          return [block.text, block.translationText].filter(Boolean).join("\n");
+        }
+
+        if (block.kind === "list") {
+          return block.items.join("\n");
+        }
+
+        if (block.kind === "code") {
+          return block.text;
+        }
+
+        if (block.kind === "figure") {
+          return [block.captionText, block.captionTranslationText].filter(Boolean).join("\n");
+        }
+
+        if (block.kind === "link-card") {
+          return [block.title, block.text, block.domain].filter(Boolean).join(" ");
+        }
+
+        return "";
+      })
+    ].join("\n\n")
+  );
+}
+
+function collectMediumImageUrls(doc: MediumCanonicalDoc): string[] {
+  return toUnique(
+    doc.blocks
+      .filter((block): block is Extract<MediumCanonicalBlock, { kind: "figure" }> => block.kind === "figure")
+      .map((block) => block.src),
+    (src) => src
+  );
+}
+
 function getMetaContent(doc: Document, selectors: string[]): string | undefined {
   for (const selector of selectors) {
     const value = doc.querySelector(selector)?.getAttribute("content")?.trim();
@@ -1494,6 +1940,160 @@ function pickBaseUrlForNormalization(doc: Document, fallbackUrl: string): string
   }
 
   return fallbackUrl;
+}
+
+function extractMediumArticle(doc: Document, url: string): RuntimeResponse<RawExtractedArticle> {
+  const article = doc.querySelector("article");
+  if (!article) {
+    return {
+      ok: false,
+      error: MEDIUM_EXTRACTION_FAILURE_MESSAGE
+    };
+  }
+
+  const titleNode = article.querySelector("h1");
+  const titleRich = titleNode ? extractBlockRichContent(titleNode, url) : null;
+  const title = titleRich?.text || normalizeVisibleText(getMetaContent(doc, ["meta[property='og:title']", "meta[name='twitter:title']"]) ?? "");
+  if (!title) {
+    return {
+      ok: false,
+      error: MEDIUM_EXTRACTION_FAILURE_MESSAGE
+    };
+  }
+
+  const subtitleNode = findMediumSubtitleNode(article, doc, titleNode);
+  const subtitleRich = subtitleNode ? extractBlockRichContent(subtitleNode, url) : null;
+  const authorName = getMetaContent(doc, ["meta[name='author']"]) ?? "Medium 作者";
+  const profileUrl = getMetaContent(doc, ["meta[property='article:author']"]);
+  const publishedTime = getMetaContent(doc, ["meta[property='article:published_time']", "meta[name='date']"]);
+
+  const canonical: MediumCanonicalDoc = {
+    sourceUrl: url,
+    title,
+    titleTranslationText: titleRich?.translationText,
+    titleTranslationHtml: titleRich?.translationHtml,
+    subtitle: subtitleRich?.text || undefined,
+    subtitleTranslationText: subtitleRich?.translationText,
+    subtitleTranslationHtml: subtitleRich?.translationHtml,
+    siteName: "Medium",
+    author: {
+      name: authorName,
+      profileUrl,
+      publishedTime,
+      readingTime: extractMediumReadingTime(article)
+    },
+    blocks: extractMediumBodyBlocks(article, url, titleNode, subtitleNode),
+    warnings: ["已使用 Medium 文章专用提取逻辑（v1）。"]
+  };
+
+  const textContent = collectMediumTextContent(canonical);
+  const imageUrls = collectMediumImageUrls(canonical);
+  if (textContent.length < 120 && imageUrls.length === 0) {
+    return {
+      ok: false,
+      error: MEDIUM_EXTRACTION_FAILURE_MESSAGE
+    };
+  }
+
+  const rendered = renderMediumCanonicalDoc(canonical);
+  const cleaned = cleanAndNormalizeHtml(rendered, url, {
+    minTextLength: 120,
+    siteName: "Medium",
+    extractorId: "medium-v1"
+  });
+
+  return {
+    ok: true,
+    data: {
+      sourceUrl: url,
+      title: canonical.title,
+      byline: canonical.author.name,
+      excerpt: canonical.subtitle,
+      siteName: "Medium",
+      lang: doc.documentElement.lang || undefined,
+      publishedTime: canonical.author.publishedTime,
+      contentHtml: cleaned.contentHtml,
+      textContent,
+      imageUrls,
+      extractorId: "medium-v1",
+      layoutHint: "site-medium",
+      warnings: [...canonical.warnings, ...cleaned.warnings]
+    }
+  };
+}
+
+function extractGenericArticle(doc: Document, url: string, extraWarnings: string[] = []): RuntimeResponse<RawExtractedArticle> {
+  const warnings: string[] = [...extraWarnings];
+  let title: string | undefined;
+  let byline: string | undefined;
+  let excerpt: string | undefined;
+  let siteName: string | undefined;
+  let rawHtml = "";
+  let extractorId: RawExtractedArticle["extractorId"] = "generic";
+  let layoutHint: RawExtractedArticle["layoutHint"] = "default";
+
+  const adapterResult = extractWithSiteAdapters(doc, url);
+  if (adapterResult) {
+    title = adapterResult.title;
+    byline = adapterResult.byline;
+    siteName = adapterResult.siteName;
+    warnings.push(...adapterResult.warnings);
+    rawHtml = adapterResult.contentElement.innerHTML;
+
+    if (siteName?.toLowerCase() === "arxiv") {
+      layoutHint = "site-arxiv";
+    }
+  }
+
+  const adapterTextLength = rawHtml.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().length;
+  if (!rawHtml || adapterTextLength < MIN_TEXT_LENGTH) {
+    const readabilityResult = fallbackReadability(doc);
+    if (!readabilityResult) {
+      return {
+        ok: false,
+        error: "无法提取该页面正文。"
+      };
+    }
+
+    title = title ?? readabilityResult.title;
+    byline = byline ?? readabilityResult.byline;
+    excerpt = readabilityResult.excerpt;
+    rawHtml = readabilityResult.contentHtml;
+    warnings.push("已使用 Readability 回退提取。");
+  }
+
+  const baseUrlForAssets = pickBaseUrlForNormalization(doc, url);
+  const cleaned = cleanAndNormalizeHtml(rawHtml, baseUrlForAssets, {
+    minTextLength: MIN_TEXT_LENGTH,
+    siteName,
+    extractorId
+  });
+  warnings.push(...cleaned.warnings);
+
+  return {
+    ok: true,
+    data: {
+      sourceUrl: url,
+      title: title ?? doc.title ?? "Untitled",
+      byline,
+      excerpt,
+      siteName,
+      lang: doc.documentElement.lang || undefined,
+      publishedTime: getMetaContent(doc, [
+        "meta[property='article:published_time']",
+        "meta[name='pubdate']",
+        "meta[name='date']",
+        "meta[itemprop='datePublished']"
+      ]),
+      contentHtml: cleaned.contentHtml,
+      textContent: cleaned.textContent,
+      imageUrls: cleaned.imageUrls,
+      extractorId,
+      layoutHint,
+      warnings
+    },
+    warning: cleaned.textContent.length < MIN_TEXT_LENGTH ? "正文可能不完整，建议同时尝试浏览器原生打印。" : undefined
+  };
 }
 
 function extractXArticle(doc: Document, url: string): RuntimeResponse<RawExtractedArticle> {
@@ -1551,79 +2151,16 @@ export function extractMainFromDocument(doc: Document, url: string): RuntimeResp
     return extractXArticle(doc, url);
   }
 
-  const warnings: string[] = [];
-  let title: string | undefined;
-  let byline: string | undefined;
-  let excerpt: string | undefined;
-  let siteName: string | undefined;
-  let rawHtml = "";
-  let extractorId: RawExtractedArticle["extractorId"] = "generic";
-  let layoutHint: RawExtractedArticle["layoutHint"] = "default";
-
-  const adapterResult = extractWithSiteAdapters(doc, url);
-  if (adapterResult) {
-    title = adapterResult.title;
-    byline = adapterResult.byline;
-    siteName = adapterResult.siteName;
-    warnings.push(...adapterResult.warnings);
-    rawHtml = adapterResult.contentElement.innerHTML;
-
-    if (siteName?.toLowerCase() === "arxiv") {
-      layoutHint = "site-arxiv";
-    }
-  }
-
-  const adapterTextLength = rawHtml.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().length;
-  if (!rawHtml || adapterTextLength < MIN_TEXT_LENGTH) {
-    const readabilityResult = fallbackReadability(doc);
-    if (!readabilityResult) {
-      return {
-        ok: false,
-        error: "无法提取该页面正文。"
-      };
+  if (isMediumUrl(url)) {
+    const mediumResult = extractMediumArticle(doc, url);
+    if (mediumResult.ok) {
+      return mediumResult;
     }
 
-    title = title ?? readabilityResult.title;
-    byline = byline ?? readabilityResult.byline;
-    excerpt = readabilityResult.excerpt;
-    rawHtml = readabilityResult.contentHtml;
-    warnings.push("已使用 Readability 回退提取。");
+    return extractGenericArticle(doc, url, ["Medium 专用提取未命中，已回退到通用提取。"]);
   }
 
-  const baseUrlForAssets = pickBaseUrlForNormalization(doc, url);
-  const cleaned = cleanAndNormalizeHtml(rawHtml, baseUrlForAssets, {
-    minTextLength: MIN_TEXT_LENGTH,
-    siteName,
-    extractorId
-  });
-  warnings.push(...cleaned.warnings);
-
-  const result: RawExtractedArticle = {
-    sourceUrl: url,
-    title: title ?? doc.title ?? "Untitled",
-    byline,
-    excerpt,
-    siteName,
-    lang: doc.documentElement.lang || undefined,
-    publishedTime: getMetaContent(doc, [
-      "meta[property='article:published_time']",
-      "meta[name='pubdate']",
-      "meta[name='date']",
-      "meta[itemprop='datePublished']"
-    ]),
-    contentHtml: cleaned.contentHtml,
-    textContent: cleaned.textContent,
-    imageUrls: cleaned.imageUrls,
-    extractorId,
-    layoutHint,
-    warnings
-  };
-
-  return {
-    ok: true,
-    data: result,
-    warning: cleaned.textContent.length < MIN_TEXT_LENGTH ? "正文可能不完整，建议同时尝试浏览器原生打印。" : undefined
-  };
+  return extractGenericArticle(doc, url);
 }
 
 async function extractMainFromDocumentWithRetry(doc: Document, url: string): Promise<RuntimeResponse<RawExtractedArticle>> {
@@ -1650,7 +2187,21 @@ async function extractMainFromDocumentWithRetry(doc: Document, url: string): Pro
 
 function isTestHookEnabled(url: string): boolean {
   try {
-    return new URL(url).searchParams.get(TEST_HOOK_QUERY_PARAM) === "1";
+    if (new URL(url).searchParams.get(TEST_HOOK_QUERY_PARAM) === "1") {
+      return true;
+    }
+  } catch {
+    // Ignore malformed or rewritten URLs and fall back to navigation entries below.
+  }
+
+  try {
+    const navigationEntries = globalThis.performance?.getEntriesByType?.("navigation") ?? [];
+    return navigationEntries.some((entry) => {
+      const entryUrl = typeof (entry as PerformanceEntry & { name?: string }).name === "string"
+        ? (entry as PerformanceEntry & { name?: string }).name
+        : "";
+      return entryUrl ? new URL(entryUrl).searchParams.get(TEST_HOOK_QUERY_PARAM) === "1" : false;
+    });
   } catch {
     return false;
   }

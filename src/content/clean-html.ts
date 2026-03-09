@@ -64,6 +64,52 @@ const X_ALLOWED_ATTRS = [
   "data-kind"
 ];
 
+const MEDIUM_ALLOWED_TAGS = [
+  "article",
+  "header",
+  "section",
+  "div",
+  "span",
+  "p",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "ul",
+  "ol",
+  "li",
+  "blockquote",
+  "pre",
+  "code",
+  "strong",
+  "em",
+  "b",
+  "i",
+  "u",
+  "s",
+  "sub",
+  "sup",
+  "figure",
+  "figcaption",
+  "img",
+  "a",
+  "time",
+  "hr",
+  "br"
+];
+
+const MEDIUM_ALLOWED_ATTRS = [
+  "class",
+  "href",
+  "src",
+  "alt",
+  "target",
+  "rel",
+  "datetime",
+  "loading",
+  "data-kind"
+];
+
 function absolutize(url: string, baseUrl: string): string {
   try {
     return new URL(url, baseUrl).toString();
@@ -262,12 +308,22 @@ function sanitizeXTemplateHtml(rawHtml: string): string {
   return root.innerHTML;
 }
 
+function sanitizeMediumTemplateHtml(rawHtml: string): string {
+  return DOMPurify.sanitize(rawHtml, {
+    ALLOWED_TAGS: MEDIUM_ALLOWED_TAGS,
+    ALLOWED_ATTR: MEDIUM_ALLOWED_ATTRS,
+    FORBID_TAGS: ["script", "iframe", "object", "embed", "svg", "canvas", "video"],
+    FORBID_ATTR: ["onerror", "onload", "onclick", "style"]
+  }) as string;
+}
+
 export function cleanAndNormalizeHtml(rawHtml: string, baseUrl: string, options: CleanOptions = {}): CleanedHtml {
   const warnings: string[] = [];
   const minTextLength = options.minTextLength ?? 400;
   const isOpenAi = isOpenAiSite(options.siteName);
   const isXTemplate = options.siteName?.toLowerCase() === "x" &&
     (options.extractorId === "x-status-v2" || options.extractorId === "x-article-v2");
+  const isMediumTemplate = options.siteName?.toLowerCase() === "medium" && options.extractorId === "medium-v1";
   const parser = new DOMParser();
   const doc = parser.parseFromString(`<article>${rawHtml}</article>`, "text/html");
   const root = doc.querySelector("article");
@@ -281,7 +337,7 @@ export function cleanAndNormalizeHtml(rawHtml: string, baseUrl: string, options:
     };
   }
 
-  if (!isXTemplate) {
+  if (!isXTemplate && !isMediumTemplate) {
     stripNoise(root);
     if (isOpenAi) {
       stripOpenAiNoise(root);
@@ -292,6 +348,8 @@ export function cleanAndNormalizeHtml(rawHtml: string, baseUrl: string, options:
 
   const sanitized = isXTemplate
     ? sanitizeXTemplateHtml(root.innerHTML)
+    : isMediumTemplate
+      ? sanitizeMediumTemplateHtml(root.innerHTML)
     : (DOMPurify.sanitize(root.innerHTML, {
         USE_PROFILES: {
           html: true,

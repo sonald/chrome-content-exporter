@@ -50,4 +50,22 @@ describe("site adapters", () => {
     expect(result?.contentElement.tagName.toLowerCase()).toBe("article");
     expect(result?.title).toContain("Harness engineering");
   });
+
+  it("matches medium article container", () => {
+    document.head.innerHTML = `
+      <meta name="author" content="Geronimo" />
+    `;
+    document.body.innerHTML = `
+      <article>
+        <h1>Training a Latent Diffusion Model From Scratch</h1>
+        <p>${"A".repeat(420)}</p>
+      </article>
+    `;
+
+    const result = extractWithSiteAdapters(document, "https://medium.com/@geronimo7/training-a-latent-diffusion-model-from-scratch-897c7b77ece9");
+    expect(result).not.toBeNull();
+    expect(result?.siteName).toBe("Medium");
+    expect(result?.contentElement.tagName.toLowerCase()).toBe("article");
+    expect(result?.title).toContain("Training a Latent Diffusion Model");
+  });
 });

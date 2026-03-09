@@ -101,4 +101,36 @@ describe("clean html", () => {
     expect(result.contentHtml).not.toContain("style=");
     expect(result.imageUrls).toContain("https://openai.com/hero.png");
   });
+
+  it("enforces medium template whitelist for medium-v1 extractor", () => {
+    const rawHtml = `
+      <article class="mdv1-root">
+        <header class="mdv1-header">
+          <h1 class="mdv1-title">Title</h1>
+          <div class="mdv1-translation" data-kind="translation"><strong>标题</strong></div>
+        </header>
+        <button>Share</button>
+        <div class="mdv1-code-block"><pre class="mdv1-code"><code>print("ok")</code></pre></div>
+        <figure class="mdv1-figure">
+          <img src="/hero.png" style="width:1000px" />
+          <figcaption class="mdv1-figcaption">caption <a href="/source">source</a></figcaption>
+        </figure>
+        <a class="mdv1-link-card" href="https://github.com/example/repo"><span>repo</span></a>
+      </article>
+    `;
+
+    const result = cleanAndNormalizeHtml(rawHtml, "https://medium.com/@demo/post", {
+      siteName: "Medium",
+      extractorId: "medium-v1",
+      minTextLength: 1
+    });
+
+    expect(result.contentHtml).toContain("mdv1-root");
+    expect(result.contentHtml).toContain("data-kind=\"translation\"");
+    expect(result.contentHtml).toContain("mdv1-code-block");
+    expect(result.contentHtml).not.toContain("<button");
+    expect(result.contentHtml).not.toContain("style=");
+    expect(result.contentHtml).toContain("https://medium.com/source");
+    expect(result.imageUrls).toEqual(["https://medium.com/hero.png"]);
+  });
 });

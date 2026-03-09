@@ -29,6 +29,11 @@ const ADAPTERS: AdapterConfig[] = [
     siteName: "Substack"
   },
   {
+    hostMatch: (hostname) => hostname === "medium.com" || hostname.endsWith(".medium.com"),
+    selectors: ["article", "main article", "[data-testid='storyContent']", "[role='main'] article"],
+    siteName: "Medium"
+  },
+  {
     hostMatch: (hostname) => hostname === "openai.com" || hostname.endsWith(".openai.com"),
     selectors: ["main article", "article", "main", "[role='main']"],
     siteName: "OpenAI"
