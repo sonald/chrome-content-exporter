@@ -12,11 +12,44 @@
         <h1 id="article-title">正在加载...</h1>
         <p id="article-subtitle"></p>
       </div>
-      <div class="actions">
-        <button data-format="print-pdf">打印式 PDF</button>
-        <button data-format="image-pdf">图片式 PDF</button>
-        <button data-format="epub-offline">离线图文 EPUB</button>
-        <button data-format="long-image">长图 PNG</button>
+      <div class="toolbar-side">
+        <details class="appearance-panel">
+          <summary>排版设置</summary>
+          <p class="appearance-note">实时预览，打印字号和边距会同步用于打印式 PDF。</p>
+          <div class="appearance-grid">
+            <label class="appearance-field">
+              <span>阅读字号</span>
+              <div class="appearance-row">
+                <input id="reader-font-scale" type="range" min="80" max="160" step="5" />
+                <output id="reader-font-scale-value" for="reader-font-scale"></output>
+              </div>
+            </label>
+            <label class="appearance-field">
+              <span>打印字号</span>
+              <div class="appearance-row">
+                <input id="print-font-scale" type="range" min="80" max="160" step="5" />
+                <output id="print-font-scale-value" for="print-font-scale"></output>
+              </div>
+            </label>
+            <label class="appearance-field">
+              <span>打印边距</span>
+              <div class="appearance-row">
+                <input id="print-margin-mm" type="range" min="4" max="18" step="1" />
+                <output id="print-margin-mm-value" for="print-margin-mm"></output>
+              </div>
+            </label>
+          </div>
+          <div class="appearance-footer">
+            <p id="appearance-status" class="appearance-status"></p>
+            <button id="appearance-reset" class="appearance-reset" type="button">恢复默认</button>
+          </div>
+        </details>
+        <div class="actions">
+          <button data-format="print-pdf">打印式 PDF</button>
+          <button data-format="image-pdf">图片式 PDF</button>
+          <button data-format="epub-offline">离线图文 EPUB</button>
+          <button data-format="long-image">长图 PNG</button>
+        </div>
       </div>
     </header>
 

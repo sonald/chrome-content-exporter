@@ -2,6 +2,12 @@ export type ExportFormat = "print-pdf" | "image-pdf" | "epub-offline" | "long-im
 export type ExtractorId = "generic" | "x-status-v2" | "x-article-v2";
 export type LayoutHint = "default" | "site-arxiv" | "site-x-v2";
 
+export interface ExportAppearanceSettings {
+  readerFontScale: number;
+  printFontScale: number;
+  printMarginMm: number;
+}
+
 export interface ExtractedArticle {
   sessionId: string;
   sourceUrl: string;

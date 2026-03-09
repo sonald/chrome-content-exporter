@@ -3,7 +3,13 @@ import { exportOfflineEpub } from "../exporters/export-epub";
 import { exportLongImage } from "../exporters/export-long-image";
 import { exportPrintPdf } from "../exporters/export-print-pdf";
 import { sendRuntimeMessage } from "../shared/message-bus";
+import {
+  DEFAULT_EXPORT_APPEARANCE_SETTINGS,
+  getExportAppearanceSettings,
+  saveExportAppearanceSettings
+} from "../shared/storage";
 import type {
+  ExportAppearanceSettings,
   ExportFormat,
   ExportResult,
   ExtractedArticle,
@@ -17,11 +23,150 @@ const statusNode = document.querySelector<HTMLElement>("#status");
 const warningsNode = document.querySelector<HTMLElement>("#warnings");
 const articleContentNode = document.querySelector<HTMLElement>("#article-content");
 const actionButtons = Array.from(document.querySelectorAll<HTMLButtonElement>(".actions button"));
+const readerFontScaleInput = document.querySelector<HTMLInputElement>("#reader-font-scale");
+const readerFontScaleValue = document.querySelector<HTMLOutputElement>("#reader-font-scale-value");
+const printFontScaleInput = document.querySelector<HTMLInputElement>("#print-font-scale");
+const printFontScaleValue = document.querySelector<HTMLOutputElement>("#print-font-scale-value");
+const printMarginInput = document.querySelector<HTMLInputElement>("#print-margin-mm");
+const printMarginValue = document.querySelector<HTMLOutputElement>("#print-margin-mm-value");
+const appearanceStatusNode = document.querySelector<HTMLParagraphElement>("#appearance-status");
+const appearanceResetButton = document.querySelector<HTMLButtonElement>("#appearance-reset");
+const dynamicSettingsStyleId = "dynamic-export-appearance";
 
 const params = new URLSearchParams(location.search);
 const sessionId = params.get("sessionId");
 
 let article: ExtractedArticle | null = null;
+let appearanceSaveTimer: number | undefined;
+let appearanceStatusTimer: number | undefined;
+
+function ensureDynamicSettingsStyle(): HTMLStyleElement {
+  const existing = document.getElementById(dynamicSettingsStyleId);
+  if (existing instanceof HTMLStyleElement) {
+    return existing;
+  }
+
+  const style = document.createElement("style");
+  style.id = dynamicSettingsStyleId;
+  document.head.appendChild(style);
+  return style;
+}
+
+function applyAppearanceSettings(settings: ExportAppearanceSettings): void {
+  const readerScale = settings.readerFontScale / 100;
+  const printScale = settings.printFontScale / 100;
+  const printMargin = settings.printMarginMm;
+  const style = ensureDynamicSettingsStyle();
+
+  style.textContent = `
+    .article {
+      font-size: ${18 * readerScale}px;
+    }
+
+    .article.site-x-v2 {
+      font-size: ${16 * readerScale}px;
+    }
+
+    .article.site-arxiv {
+      font-size: ${17 * readerScale}px;
+    }
+
+    @media print {
+      .article {
+        font-size: ${12 * printScale}pt;
+      }
+
+      .article.site-x-v2 {
+        font-size: ${11.5 * printScale}pt;
+      }
+
+      .article.site-arxiv {
+        font-size: ${11.5 * printScale}pt;
+      }
+
+      @page {
+        margin: ${printMargin}mm;
+      }
+    }
+  `;
+}
+
+function readAppearanceSettingsFromForm(): ExportAppearanceSettings {
+  return {
+    readerFontScale: Number(readerFontScaleInput?.value) || DEFAULT_EXPORT_APPEARANCE_SETTINGS.readerFontScale,
+    printFontScale: Number(printFontScaleInput?.value) || DEFAULT_EXPORT_APPEARANCE_SETTINGS.printFontScale,
+    printMarginMm: Number(printMarginInput?.value) || DEFAULT_EXPORT_APPEARANCE_SETTINGS.printMarginMm
+  };
+}
+
+function updateAppearanceValueLabels(settings: ExportAppearanceSettings): void {
+  if (readerFontScaleValue) {
+    readerFontScaleValue.value = `${settings.readerFontScale}%`;
+  }
+
+  if (printFontScaleValue) {
+    printFontScaleValue.value = `${settings.printFontScale}%`;
+  }
+
+  if (printMarginValue) {
+    printMarginValue.value = `${settings.printMarginMm}mm`;
+  }
+}
+
+function populateAppearanceForm(settings: ExportAppearanceSettings): void {
+  if (readerFontScaleInput) {
+    readerFontScaleInput.value = String(settings.readerFontScale);
+  }
+
+  if (printFontScaleInput) {
+    printFontScaleInput.value = String(settings.printFontScale);
+  }
+
+  if (printMarginInput) {
+    printMarginInput.value = String(settings.printMarginMm);
+  }
+
+  updateAppearanceValueLabels(settings);
+}
+
+function setAppearanceStatus(message: string): void {
+  if (!appearanceStatusNode) {
+    return;
+  }
+
+  appearanceStatusNode.textContent = message;
+}
+
+function scheduleAppearanceStatusClear(message: string): void {
+  if (appearanceStatusTimer) {
+    window.clearTimeout(appearanceStatusTimer);
+  }
+
+  appearanceStatusTimer = window.setTimeout(() => {
+    if (appearanceStatusNode?.textContent === message) {
+      setAppearanceStatus("");
+    }
+  }, 1500);
+}
+
+async function persistAppearanceSettings(settings: ExportAppearanceSettings, message: string): Promise<void> {
+  const saved = await saveExportAppearanceSettings(settings);
+  populateAppearanceForm(saved);
+  applyAppearanceSettings(saved);
+  setAppearanceStatus(message);
+  scheduleAppearanceStatusClear(message);
+}
+
+function scheduleAppearanceSave(): void {
+  if (appearanceSaveTimer) {
+    window.clearTimeout(appearanceSaveTimer);
+  }
+
+  const settings = readAppearanceSettingsFromForm();
+  appearanceSaveTimer = window.setTimeout(() => {
+    void persistAppearanceSettings(settings, "排版设置已保存。");
+  }, 180);
+}
 
 function setStatus(message: string, type: "info" | "warn" | "error" = "info"): void {
   if (!statusNode) {
@@ -221,6 +366,12 @@ async function loadArticle(): Promise<void> {
   }
 }
 
+async function loadAppearanceSettings(): Promise<void> {
+  const settings = await getExportAppearanceSettings();
+  populateAppearanceForm(settings);
+  applyAppearanceSettings(settings);
+}
+
 actionButtons.forEach((button) => {
   button.addEventListener("click", () => {
     const format = button.dataset.format as ExportFormat | undefined;
@@ -232,4 +383,30 @@ actionButtons.forEach((button) => {
   });
 });
 
+for (const input of [readerFontScaleInput, printFontScaleInput, printMarginInput]) {
+  input?.addEventListener("input", () => {
+    const settings = readAppearanceSettingsFromForm();
+    updateAppearanceValueLabels(settings);
+    applyAppearanceSettings(settings);
+    setAppearanceStatus("正在预览...");
+    scheduleAppearanceSave();
+  });
+
+  input?.addEventListener("change", () => {
+    if (appearanceSaveTimer) {
+      window.clearTimeout(appearanceSaveTimer);
+    }
+    void persistAppearanceSettings(readAppearanceSettingsFromForm(), "排版设置已保存。");
+  });
+}
+
+appearanceResetButton?.addEventListener("click", () => {
+  if (appearanceSaveTimer) {
+    window.clearTimeout(appearanceSaveTimer);
+  }
+
+  void persistAppearanceSettings(DEFAULT_EXPORT_APPEARANCE_SETTINGS, "已恢复默认排版设置。");
+});
+
+void loadAppearanceSettings();
 void loadArticle();
