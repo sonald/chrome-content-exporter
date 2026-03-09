@@ -132,9 +132,9 @@
   2. 再触发提取并打开 reader。
   3. 观察译文是否完全丢失或无层级。
 - 症状: 只剩原文，或译文与原文无法区分。
-- 根因: 仅抽纯文本且不保留语义块，缺少统一 translation 容器。
-- 定位信号: canonical block 无 `translationHtml`；渲染结果无 `.xv2-translation`。
-- 修复策略: 提取保留内联语义，识别译文并渲染统一翻译块。
+- 根因: 仅抽纯文本且不保留语义块，或把沉浸式翻译注入的 wrapper 与短句相邻译文压扁进普通正文。
+- 定位信号: canonical block 无 `translationHtml`；短句英中段落未配对；渲染结果无 `.xv2-translation*` 分层类。
+- 修复策略: 提取保留内联语义，识别沉浸式翻译 wrapper 与短句相邻译文，并渲染统一翻译块。
 - 回归断言: 单测断言出现 `translationHtml`；e2e 可见“原文+译文”层级。
 - 关联文件:
   - `/Users/siancao/tmp/chrome-content-exporter/src/content/extract-main.ts`

@@ -26,13 +26,23 @@ function renderTextOrHtml(text: string, html?: string): string {
   return renderInlineText(text);
 }
 
-function renderTranslation(translationText?: string, translationHtml?: string): string {
+type TranslationVariant = {
+  kind: "heading" | "paragraph" | "quote";
+  level?: 1 | 2 | 3;
+};
+
+function renderTranslation(variant: TranslationVariant, translationText?: string, translationHtml?: string): string {
   if (!translationText && !translationHtml) {
     return "";
   }
 
   const body = translationHtml?.trim() ? translationHtml : renderInlineText(translationText ?? "");
-  return `<div class="xv2-translation" data-kind="translation">${body}</div>`;
+  const classes = ["xv2-translation", `xv2-translation-${variant.kind}`];
+  if (variant.kind === "heading" && variant.level) {
+    classes.push(`xv2-translation-heading-level-${variant.level}`);
+  }
+
+  return `<div class="${classes.join(" ")}" data-kind="translation">${body}</div>`;
 }
 
 function renderMediaItem(item: XMediaItem): string {
@@ -64,6 +74,7 @@ function renderBlock(block: XCanonicalBlock): string {
   if (block.kind === "heading") {
     const tag = block.level === 1 ? "h2" : block.level === 2 ? "h3" : "h4";
     return `<${tag} class="xv2-heading">${renderTextOrHtml(block.text, block.html)}</${tag}>${renderTranslation(
+      { kind: "heading", level: block.level },
       block.translationText,
       block.translationHtml
     )}`;
@@ -71,6 +82,7 @@ function renderBlock(block: XCanonicalBlock): string {
 
   if (block.kind === "paragraph") {
     return `<p class="xv2-paragraph">${renderTextOrHtml(block.text, block.html)}</p>${renderTranslation(
+      { kind: "paragraph" },
       block.translationText,
       block.translationHtml
     )}`;
@@ -78,13 +90,15 @@ function renderBlock(block: XCanonicalBlock): string {
 
   if (block.kind === "quote") {
     return `<blockquote class="xv2-quote">${renderTextOrHtml(block.text, block.html)}</blockquote>${renderTranslation(
+      { kind: "quote" },
       block.translationText,
       block.translationHtml
     )}`;
   }
 
   if (block.kind === "code") {
-    return `<pre class="xv2-code"><code>${escapeHtml(block.text)}</code></pre>`;
+    const language = block.language ? `<div class="xv2-code-header">${escapeHtml(block.language)}</div>` : "";
+    return `<div class="xv2-code-block">${language}<pre class="xv2-code"><code>${escapeHtml(block.text)}</code></pre></div>`;
   }
 
   if (block.kind === "list") {

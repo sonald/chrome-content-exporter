@@ -25,6 +25,52 @@ const X_LATIN_CHAR_PATTERN = /[A-Za-z]/g;
 const X_CJK_CHAR_PATTERN = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/g;
 const X_ALLOWED_INLINE_TAGS = new Set(["strong", "em", "b", "i", "u", "s", "sub", "sup", "code", "a", "br"]);
 const X_MAX_EMBED_POSTS = 8;
+const X_CODE_LANGUAGE_TOKENS = new Set([
+  "sql",
+  "js",
+  "javascript",
+  "ts",
+  "typescript",
+  "tsx",
+  "jsx",
+  "python",
+  "py",
+  "rust",
+  "rs",
+  "go",
+  "java",
+  "kotlin",
+  "swift",
+  "ruby",
+  "rb",
+  "php",
+  "bash",
+  "sh",
+  "shell",
+  "zsh",
+  "html",
+  "xml",
+  "css",
+  "scss",
+  "json",
+  "yaml",
+  "yml",
+  "toml",
+  "c",
+  "cpp",
+  "c++",
+  "c#"
+]);
+const IMMERSIVE_TRANSLATION_NODE_SELECTOR = [
+  "[data-immersive-translate-translation-element-mark]",
+  "[class*='immersive-translate-target-wrapper']",
+  "[class*='immersive-translate-target-inner']",
+  "[class*='immersive-translate-target-translation-inline-wrapper']"
+].join(",");
+const IMMERSIVE_TRANSLATION_INNER_SELECTOR = [
+  "[class*='immersive-translate-target-inner']",
+  "[class*='immersive-translate-target-translation-inline-wrapper']"
+].join(",");
 
 interface XStatusMeta {
   handle?: string;
@@ -285,6 +331,67 @@ function extractInlineRichContent(node: Element, baseUrl: string): { text: strin
   return { text, html };
 }
 
+interface XExtractedRichContent {
+  text: string;
+  html?: string;
+  translationText?: string;
+  translationHtml?: string;
+}
+
+interface XExtractedCodeContent {
+  text: string;
+  language?: string;
+}
+
+function getTopLevelImmersiveTranslationNodes(root: Element): Element[] {
+  return Array.from(root.querySelectorAll(IMMERSIVE_TRANSLATION_NODE_SELECTOR)).filter(
+    (node) => !node.parentElement?.closest(IMMERSIVE_TRANSLATION_NODE_SELECTOR)
+  );
+}
+
+function removeImmersiveTranslationNodes(root: Element): void {
+  root.querySelectorAll(IMMERSIVE_TRANSLATION_NODE_SELECTOR).forEach((node) => node.remove());
+}
+
+function extractImmersiveTranslationContent(
+  node: Element,
+  baseUrl: string
+): Pick<XExtractedRichContent, "translationText" | "translationHtml"> {
+  const wrappers = getTopLevelImmersiveTranslationNodes(node);
+  if (wrappers.length === 0) {
+    return {};
+  }
+
+  const parts = wrappers.flatMap((wrapper) => {
+    const innerNodes = Array.from(wrapper.querySelectorAll(IMMERSIVE_TRANSLATION_INNER_SELECTOR)).filter(
+      (candidate) => !candidate.parentElement?.closest(IMMERSIVE_TRANSLATION_INNER_SELECTOR)
+    );
+    const sources = innerNodes.length > 0 ? innerNodes : [wrapper];
+
+    return sources
+      .map((source) => extractInlineRichContent(source, baseUrl))
+      .filter((part) => part.text.length > 0);
+  });
+
+  if (parts.length === 0) {
+    return {};
+  }
+
+  const translationText = normalizeVisibleText(parts.map((part) => part.text).join("\n"));
+  if (!translationText) {
+    return {};
+  }
+
+  const translationHtml = parts.some((part) => Boolean(part.html))
+    ? parts.map((part) => part.html?.trim() || renderPlainInlineHtml(part.text)).join("<br />")
+    : undefined;
+
+  return {
+    translationText,
+    translationHtml
+  };
+}
+
 function countPattern(text: string, pattern: RegExp): number {
   const matches = text.match(pattern);
   return matches ? matches.length : 0;
@@ -301,16 +408,147 @@ function calcCharRatio(text: string, pattern: RegExp): number {
 
 function isLikelySourceText(text: string): boolean {
   const normalized = normalizeVisibleText(text);
-  return normalized.length >= 40 && calcCharRatio(normalized, X_LATIN_CHAR_PATTERN) >= 0.45;
+  const compactLength = normalized.replace(/\s+/g, "").length;
+  const latinRatio = calcCharRatio(normalized, X_LATIN_CHAR_PATTERN);
+  const cjkRatio = calcCharRatio(normalized, X_CJK_CHAR_PATTERN);
+  const wordCount = normalized.split(/\s+/).filter(Boolean).length;
+
+  return compactLength >= 10 && (latinRatio >= 0.3 || wordCount >= 3) && latinRatio > cjkRatio;
 }
 
 function isLikelyTranslationText(text: string): boolean {
   const normalized = normalizeVisibleText(text);
-  return normalized.length >= 20 && calcCharRatio(normalized, X_CJK_CHAR_PATTERN) >= 0.25;
+  const compactLength = normalized.replace(/\s+/g, "").length;
+  const cjkRatio = calcCharRatio(normalized, X_CJK_CHAR_PATTERN);
+  const latinRatio = calcCharRatio(normalized, X_LATIN_CHAR_PATTERN);
+
+  return compactLength >= 6 && cjkRatio >= 0.18 && cjkRatio > latinRatio;
 }
 
 function isLikelyDateLabel(text: string): boolean {
   return X_DATE_LINK_PATTERN.test(normalizeVisibleText(text).replace(/\s+/g, " "));
+}
+
+function looksLikeCodeText(text: string): boolean {
+  const normalized = normalizeVisibleText(text);
+  if (!normalized) {
+    return false;
+  }
+
+  return (
+    /(CREATE|SELECT|INSERT|UPDATE|DELETE|ALTER|WHERE|FROM|PRIMARY KEY|FOREIGN KEY)\b/i.test(normalized) ||
+    /\b(const|let|var|function|class|return|import|export|def|from|fn|pub|impl)\b/.test(normalized) ||
+    /[{}();<>]/.test(normalized) ||
+    /=>|::|:=/.test(normalized)
+  );
+}
+
+function looksLikeCodeLanguageToken(text: string): boolean {
+  const normalized = normalizeVisibleText(text).toLowerCase();
+  return normalized.length > 0 && normalized.length <= 12 && X_CODE_LANGUAGE_TOKENS.has(normalized);
+}
+
+function splitMergedCodeLanguage(text: string): XExtractedCodeContent | null {
+  const match = text.match(
+    /^([A-Za-z][A-Za-z0-9#+.-]{0,11})(?=(?:CREATE|SELECT|INSERT|UPDATE|DELETE|ALTER|WITH|const|let|var|function|class|def|from|import|export|fn|pub|impl)\b)/
+  );
+  if (!match) {
+    return null;
+  }
+
+  const language = match[1]?.toLowerCase();
+  if (!language || !looksLikeCodeLanguageToken(language)) {
+    return null;
+  }
+
+  const body = text.slice(match[0].length).trimStart();
+  if (!looksLikeCodeText(body)) {
+    return null;
+  }
+
+  return {
+    text: body,
+    language
+  };
+}
+
+function hasCodeBlockSignals(blockNode: Element): boolean {
+  const className = blockNode.getAttribute("class") ?? "";
+  if (className.includes("longform-code-block") || blockNode.querySelector("pre, code")) {
+    return true;
+  }
+
+  if (
+    blockNode.hasAttribute("data-language") ||
+    blockNode.hasAttribute("data-lang") ||
+    Array.from(blockNode.classList).some((name) => /(?:lang|language)-[a-z0-9#+.-]+/i.test(name))
+  ) {
+    return true;
+  }
+
+  const segments = Array.from(blockNode.querySelectorAll("[data-text='true']"))
+    .map((node) => normalizeVisibleText(node.textContent ?? ""))
+    .filter(Boolean);
+  if (segments.length < 2 || !looksLikeCodeLanguageToken(segments[0] ?? "")) {
+    return false;
+  }
+
+  const body = segments.slice(1).join("\n").trim();
+  if (!looksLikeCodeText(body)) {
+    return false;
+  }
+
+  return Boolean(blockNode.querySelector("button, [role='button'], [aria-label*='copy' i], [aria-label*='复制']"));
+}
+
+function extractCodeBlockContent(blockNode: Element): XExtractedCodeContent {
+  const clone = blockNode.cloneNode(true) as HTMLElement;
+  removeImmersiveTranslationNodes(clone);
+  clone.querySelectorAll("button, [role='button'], svg").forEach((node) => node.remove());
+
+  const attrLanguage =
+    clone.getAttribute("data-language") ||
+    clone.getAttribute("data-lang") ||
+    Array.from(clone.classList)
+      .map((className) => className.match(/(?:lang|language)-([a-z0-9#+.-]+)/i)?.[1])
+      .find(Boolean);
+
+  const codeElement = clone.querySelector("pre code, pre, code");
+  if (codeElement) {
+    return {
+      text: normalizeVisibleText(codeElement.textContent ?? ""),
+      language: attrLanguage?.toLowerCase()
+    };
+  }
+
+  const segments = Array.from(clone.querySelectorAll("[data-text='true']"))
+    .map((node) => normalizeVisibleText(node.textContent ?? ""))
+    .filter(Boolean);
+
+  const dedupedSegments = segments.filter((segment, index) => segments.indexOf(segment) === index);
+  const candidateLanguage = attrLanguage?.toLowerCase() || dedupedSegments[0]?.toLowerCase();
+
+  if (dedupedSegments.length >= 2 && candidateLanguage && looksLikeCodeLanguageToken(candidateLanguage)) {
+    const bodySegments =
+      attrLanguage && candidateLanguage !== dedupedSegments[0]?.toLowerCase() ? dedupedSegments : dedupedSegments.slice(1);
+    const body = bodySegments.join("\n").trim();
+    if (looksLikeCodeText(body)) {
+      return {
+        text: body,
+        language: candidateLanguage
+      };
+    }
+  }
+
+  const flattened = normalizeVisibleText(clone.textContent ?? "");
+  const merged = splitMergedCodeLanguage(flattened);
+  if (merged) {
+    return merged;
+  }
+
+  return {
+    text: flattened
+  };
 }
 
 function extractQuoteCards(
@@ -413,7 +651,7 @@ function buildStatusBlocks(article: Element, baseUrl: string, statusId: string):
   const seenQuoteHrefs = new Set<string>();
 
   const tweetTextNode = article.querySelector("[data-testid='tweetText']");
-  const richTweet = tweetTextNode ? extractInlineRichContent(tweetTextNode, baseUrl) : null;
+  const richTweet = tweetTextNode ? extractBlockRichContent(tweetTextNode, baseUrl) : null;
   const text = richTweet?.text
     ? richTweet.text
     : normalizeVisibleText(Array.from(article.querySelectorAll("div[lang], span[lang]")).map((node) => node.textContent ?? "").join("\n")) ||
@@ -423,7 +661,9 @@ function buildStatusBlocks(article: Element, baseUrl: string, statusId: string):
     blocks.push({
       kind: "paragraph",
       text,
-      html: richTweet?.html
+      html: richTweet?.html,
+      translationText: richTweet?.translationText,
+      translationHtml: richTweet?.translationHtml
     });
   }
 
@@ -535,6 +775,10 @@ function detectBlockKind(blockNode: Element): "heading-1" | "heading-2" | "headi
     return "code";
   }
 
+  if (hasCodeBlockSignals(blockNode)) {
+    return "code";
+  }
+
   if (className.includes("longform-unordered-list-item")) {
     return "ul-item";
   }
@@ -546,8 +790,14 @@ function detectBlockKind(blockNode: Element): "heading-1" | "heading-2" | "headi
   return "paragraph";
 }
 
-function extractBlockRichContent(blockNode: Element, baseUrl: string): { text: string; html?: string } {
-  const textNodes = Array.from(blockNode.querySelectorAll("[data-text='true']"));
+function extractBlockRichContent(blockNode: Element, baseUrl: string): XExtractedRichContent {
+  const translation = extractImmersiveTranslationContent(blockNode, baseUrl);
+  const sourceNode = translation.translationText ? (blockNode.cloneNode(true) as Element) : blockNode;
+  if (sourceNode !== blockNode) {
+    removeImmersiveTranslationNodes(sourceNode);
+  }
+
+  const textNodes = Array.from(sourceNode.querySelectorAll("[data-text='true']"));
   if (textNodes.length > 0) {
     const parts = textNodes
       .map((item) => extractInlineRichContent(item as Element, baseUrl))
@@ -560,11 +810,18 @@ function extractBlockRichContent(blockNode: Element, baseUrl: string): { text: s
         ? parts.map((item) => item.html?.trim() || renderPlainInlineHtml(item.text)).join("")
         : undefined;
 
-      return { text, html };
+      return {
+        text,
+        html,
+        ...translation
+      };
     }
   }
 
-  return extractInlineRichContent(blockNode, baseUrl);
+  return {
+    ...extractInlineRichContent(sourceNode, baseUrl),
+    ...translation
+  };
 }
 
 function isEmbeddedTweetRoot(node: Element): boolean {
@@ -633,6 +890,30 @@ function isTranslatableBlock(block: XCanonicalBlock): block is XTranslatableBloc
   return block.kind === "heading" || block.kind === "paragraph" || block.kind === "quote";
 }
 
+function hasCompatibleTranslationShape(current: XTranslatableBlock, next: XTranslatableBlock): boolean {
+  if (current.kind === next.kind) {
+    return current.kind !== "heading" || next.kind !== "heading" || current.level === next.level;
+  }
+
+  return (current.kind === "heading" || current.kind === "quote") && next.kind === "paragraph";
+}
+
+function isLikelyTranslationPair(current: XTranslatableBlock, next: XTranslatableBlock): boolean {
+  if (current.translationText || !hasCompatibleTranslationShape(current, next)) {
+    return false;
+  }
+
+  if (!isLikelySourceText(current.text) || !isLikelyTranslationText(next.text)) {
+    return false;
+  }
+
+  const sourceLength = Math.max(normalizeVisibleText(current.text).replace(/\s+/g, "").length, 1);
+  const translationLength = normalizeVisibleText(next.text).replace(/\s+/g, "").length;
+  const ratio = translationLength / sourceLength;
+
+  return ratio >= 0.15 && ratio <= 3.2;
+}
+
 function applyTranslationPairs(blocks: XCanonicalBlock[]): XCanonicalBlock[] {
   const paired: XCanonicalBlock[] = [];
 
@@ -649,7 +930,7 @@ function applyTranslationPairs(blocks: XCanonicalBlock[]): XCanonicalBlock[] {
       continue;
     }
 
-    if (!isLikelySourceText(current.text) || !isLikelyTranslationText(next.text)) {
+    if (!isLikelyTranslationPair(current, next)) {
       paired.push(current);
       continue;
     }
@@ -841,17 +1122,55 @@ function extractXArticleBodyBlocks(richRoot: Element, baseUrl: string): XCanonic
 
       if (text) {
         if (kind === "heading-1") {
-          blocks.push({ kind: "heading", level: 1, text, html: rich.html });
+          blocks.push({
+            kind: "heading",
+            level: 1,
+            text,
+            html: rich.html,
+            translationText: rich.translationText,
+            translationHtml: rich.translationHtml
+          });
         } else if (kind === "heading-2") {
-          blocks.push({ kind: "heading", level: 2, text, html: rich.html });
+          blocks.push({
+            kind: "heading",
+            level: 2,
+            text,
+            html: rich.html,
+            translationText: rich.translationText,
+            translationHtml: rich.translationHtml
+          });
         } else if (kind === "heading-3") {
-          blocks.push({ kind: "heading", level: 3, text, html: rich.html });
+          blocks.push({
+            kind: "heading",
+            level: 3,
+            text,
+            html: rich.html,
+            translationText: rich.translationText,
+            translationHtml: rich.translationHtml
+          });
         } else if (kind === "quote") {
-          blocks.push({ kind: "quote", text, html: rich.html });
+          blocks.push({
+            kind: "quote",
+            text,
+            html: rich.html,
+            translationText: rich.translationText,
+            translationHtml: rich.translationHtml
+          });
         } else if (kind === "code") {
-          blocks.push({ kind: "code", text });
+          const code = extractCodeBlockContent(blockNode);
+          blocks.push({
+            kind: "code",
+            text: code.text,
+            language: code.language
+          });
         } else {
-          blocks.push({ kind: "paragraph", text, html: rich.html });
+          blocks.push({
+            kind: "paragraph",
+            text,
+            html: rich.html,
+            translationText: rich.translationText,
+            translationHtml: rich.translationHtml
+          });
         }
       }
     }
@@ -943,8 +1262,8 @@ function extractXArticleV2(doc: Document, url: string): XCanonicalDoc | null {
     return null;
   }
 
-  const title =
-    firstText(readRoot, ["[data-testid='twitter-article-title']", "h1", "h2"]) ?? titleFallbackForX(doc) ?? "X 长文";
+  const titleNode = readRoot.querySelector("[data-testid='twitter-article-title'], h1, h2");
+  const title = (titleNode ? extractBlockRichContent(titleNode, url).text : "") || titleFallbackForX(doc) || "X 长文";
 
   const headerScope = readRoot.querySelector("[data-testid='UserAvatar-Container']")?.closest("div") ?? readRoot;
   const blocks = extractXArticleBodyBlocks(richRoot, url);

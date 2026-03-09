@@ -81,6 +81,7 @@ describe("extract main", () => {
     expect(result.data?.contentHtml).toContain("xv2-embed-post");
     expect(result.data?.contentHtml).not.toContain("xv2-quote-card");
     expect(result.data?.contentHtml).toContain("xv2-translation");
+    expect(result.data?.contentHtml).toContain("xv2-translation-paragraph");
     expect(result.data?.contentHtml).toContain("<strong>Progressive Disclosure</strong>");
     expect(result.data?.contentHtml).toContain("https://example.com/docs");
     expect(result.data?.contentHtml.match(/渐进式揭示/g)?.length ?? 0).toBe(1);
@@ -89,6 +90,105 @@ describe("extract main", () => {
     expect(result.data?.warnings.join(" ")).toContain("X 长文专用提取逻辑（v2）");
     expect(result.data?.imageUrls).toContain("https://pbs.twimg.com/media/HBs0kdEW0AA-pM0?format=jpg&name=900x900");
     expect(result.data?.imageUrls).toContain("https://pbs.twimg.com/media/QUOTE123?format=jpg&name=small");
+  });
+
+  it("keeps immersive-translate wrappers and short bilingual pairs as structured translation blocks", () => {
+    document.title = "X";
+    document.body.innerHTML = `
+      <div data-testid="twitterArticleReadView">
+        <div data-testid="twitter-article-title">Your LLM Doesn't Write Correct Code.</div>
+        <div data-testid="User-Name">
+          <span>Horoshi</span>
+          <span>@KatanaLarp</span>
+        </div>
+        <div data-testid="twitterArticleRichTextView">
+          <div data-block="true" class="longform-header-one">
+            <span data-text="true">
+              Your LLM Doesn't Write Correct Code.
+              <font class="notranslate immersive-translate-target-wrapper" data-immersive-translate-translation-element-mark="1">
+                <font class="notranslate immersive-translate-target-translation-inline-wrapper">
+                  <font class="notranslate immersive-translate-target-inner">你的 LLM 不编写正确的代码。</font>
+                </font>
+              </font>
+            </span>
+          </div>
+          <div data-block="true" class="longform-unstyled"><span data-text="true">Doing a primary key lookup on 100 rows.</span></div>
+          <div data-block="true" class="longform-unstyled"><span data-text="true">对100行数据进行主键查找。</span></div>
+          <div data-block="true" class="longform-unstyled"><span data-text="true">SQLite takes 0.09 ms. An LLM-generated Rust rewrite takes 1,815.43 ms.</span></div>
+          <div data-block="true" class="longform-unstyled"><span data-text="true">SQLite 耗时 0.09 毫秒。LLM 生成的 Rust 重写版本耗时 1,815.43 毫秒。</span></div>
+        </div>
+      </div>
+    `;
+
+    const result = extractMainFromDocument(document, "https://x.com/KatanaLarp/article/2029928471632224486");
+    expect(result.ok).toBe(true);
+    expect(result.data?.contentHtml).toContain("xv2-translation-heading");
+    expect(result.data?.contentHtml).toContain("xv2-translation-heading-level-1");
+    expect(result.data?.contentHtml).toContain("你的 LLM 不编写正确的代码");
+    expect(result.data?.contentHtml.match(/xv2-translation-paragraph/g)?.length ?? 0).toBeGreaterThanOrEqual(1);
+    expect(result.data?.contentHtml).not.toContain("immersive-translate-target-wrapper");
+    expect(result.data?.contentHtml.match(/对100行数据进行主键查找/g)?.length ?? 0).toBeGreaterThanOrEqual(1);
+  });
+
+  it("renders inferred x article code blocks with separated language headers", () => {
+    document.title = "X";
+    document.body.innerHTML = `
+      <div data-testid="twitterArticleReadView">
+        <div data-testid="twitter-article-title">Code example</div>
+        <div data-testid="User-Name">
+          <span>Horoshi</span>
+          <span>@KatanaLarp</span>
+        </div>
+        <div data-testid="twitterArticleRichTextView">
+          <div data-block="true" class="longform-unstyled">
+            <span data-text="true">In SQLite, when you declare a table as:</span>
+          </div>
+          <div data-block="true" class="longform-unstyled code-shell">
+            <span data-text="true">sql</span>
+            <button type="button">Copy</button>
+            <span data-text="true">CREATE TABLE test (id INTEGER PRIMARY KEY, name TEXT, value REAL);</span>
+          </div>
+          <div data-block="true" class="longform-unstyled">
+            <span data-text="true">the column id becomes an alias for the internal rowid.</span>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const result = extractMainFromDocument(document, "https://x.com/KatanaLarp/article/2029928471632224486");
+    expect(result.ok).toBe(true);
+    expect(result.data?.contentHtml).toContain("xv2-code-block");
+    expect(result.data?.contentHtml).toContain("xv2-code-header");
+    expect(result.data?.contentHtml).toContain(">sql<");
+    expect(result.data?.contentHtml).toContain("CREATE TABLE test");
+    expect(result.data?.contentHtml).not.toContain("sqlCREATE TABLE");
+  });
+
+  it("does not turn prose with inline code references into code blocks", () => {
+    document.title = "X";
+    document.body.innerHTML = `
+      <div data-testid="twitterArticleReadView">
+        <div data-testid="twitter-article-title">Code example</div>
+        <div data-testid="User-Name">
+          <span>Horoshi</span>
+          <span>@KatanaLarp</span>
+        </div>
+        <div data-testid="twitterArticleRichTextView">
+          <div data-block="true" class="longform-unstyled">
+            <span data-text="true"># \`where.c\`, in \`whereScanInit()\` if( iColumn==pIdx-&gt;pTable-&gt;iPKey ){ iColumn = XN_ROWID; }</span>
+          </div>
+          <div data-block="true" class="longform-unstyled">
+            <span data-text="true">The line above converts a named column reference to XN_ROWID when it matches the table primary key.</span>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const result = extractMainFromDocument(document, "https://x.com/KatanaLarp/article/2029928471632224486");
+    expect(result.ok).toBe(true);
+    expect(result.data?.contentHtml).not.toContain("xv2-code-block");
+    expect(result.data?.contentHtml).toContain("whereScanInit");
+    expect(result.data?.contentHtml).toContain("XN_ROWID");
   });
 
   it("fails x article extraction when reliable anchors are missing", () => {
