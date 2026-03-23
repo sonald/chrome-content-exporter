@@ -3,17 +3,17 @@
 ## 正确加载方式（避免 .ts MIME 报错）
 
 1. 进入项目目录：
-   `cd /Users/siancao/tmp/chrome-content-exporter`
+   `cd /Users/siancao/work/ai/vibecoding/chrome-content-exporter`
 2. 安装依赖（首次）：
    `npm install --cache .npm-cache`
 3. 构建：
    `npm run build`
 4. 在 Chrome 打开 `chrome://extensions`，开启开发者模式。
 5. 点击“加载已解压的扩展程序”，选择：
-   `/Users/siancao/tmp/chrome-content-exporter/dist`
+   `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/dist`
 
 注意：
-- 不要选择项目根目录 `/Users/siancao/tmp/chrome-content-exporter`。
+- 不要选择项目根目录 `/Users/siancao/work/ai/vibecoding/chrome-content-exporter`。
 - 根目录 manifest 指向的是源码入口（.ts），Chrome 不能直接加载 TypeScript 文件。
 
 ## 快捷键提取
@@ -28,19 +28,19 @@
 
 脚本路径：
 
-- `/Users/siancao/tmp/chrome-content-exporter/scripts/agent-browser-regression.sh`
+- `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/scripts/agent-browser-regression.sh`
 
 运行默认回归集（X Status + X Article + arXiv）：
 
 ```bash
-cd /Users/siancao/tmp/chrome-content-exporter
+cd /Users/siancao/work/ai/vibecoding/chrome-content-exporter
 npm run test:e2e:agent-browser
 ```
 
 运行指定 URL：
 
 ```bash
-cd /Users/siancao/tmp/chrome-content-exporter
+cd /Users/siancao/work/ai/vibecoding/chrome-content-exporter
 bash ./scripts/agent-browser-regression.sh "https://arxiv.org/html/2602.16819v1" "https://x.com/aparnadhinak/status/2026798086291427435"
 ```
 
@@ -54,6 +54,6 @@ bash ./scripts/agent-browser-regression.sh "https://arxiv.org/html/2602.16819v1"
 
 ## 项目内技能
 
-X 与 arXiv 提取诊断/修复技能：
+站点专用提取诊断/实现技能：
 
-- [`skills/extract-x-arxiv/SKILL.md`](/Users/siancao/tmp/chrome-content-exporter/skills/extract-x-arxiv/SKILL.md)
+- [`skills/site-content-adapters/SKILL.md`](/Users/siancao/work/ai/vibecoding/chrome-content-exporter/skills/site-content-adapters/SKILL.md)

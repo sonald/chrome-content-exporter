@@ -1,4 +1,4 @@
-# X + arXiv 提取坑点矩阵
+# 站点提取坑点矩阵
 
 使用方式：按“症状”快速检索，再看“定位信号”，最后执行“修复策略 + 回归断言”。
 
@@ -16,8 +16,8 @@
 - 修复策略: 在 X URL 分流处强制 `/status|/article` 只走 X 专项提取，失败直接报错。
 - 回归断言: 单测断言 X article 不调用 Readability；e2e 页面不存在互动栏按钮 DOM。
 - 关联文件:
-  - `/Users/siancao/tmp/chrome-content-exporter/src/content/extract-main.ts`
-  - `/Users/siancao/tmp/chrome-content-exporter/src/tests/extract-main.test.ts`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/content/extract-main.ts`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/tests/extract-main.test.ts`
 
 ## X-P02 日期链接误判为引用卡片
 
@@ -33,8 +33,8 @@
 - 修复策略: 引用识别增加硬条件：必须有正文文本或媒体；日期模式且无正文直接丢弃。
 - 回归断言: 单测给定日期链接 fixture 时不生成 quote/embed block。
 - 关联文件:
-  - `/Users/siancao/tmp/chrome-content-exporter/src/content/extract-main.ts`
-  - `/Users/siancao/tmp/chrome-content-exporter/src/tests/extract-main.test.ts`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/content/extract-main.ts`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/tests/extract-main.test.ts`
 
 ## X-P03 同一内嵌帖重复（正文+卡片双份）
 
@@ -50,9 +50,9 @@
 - 修复策略: 在正文文本提取时排除内嵌候选子树；对 status URL 去重并限制上限。
 - 回归断言: 单测同一 status 仅生成一个 `embed-post`，正文不含重复全文。
 - 关联文件:
-  - `/Users/siancao/tmp/chrome-content-exporter/src/content/extract-main.ts`
-  - `/Users/siancao/tmp/chrome-content-exporter/src/content/x-canonical-model.ts`
-  - `/Users/siancao/tmp/chrome-content-exporter/src/tests/extract-main.test.ts`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/content/extract-main.ts`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/content/x-canonical-model.ts`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/tests/extract-main.test.ts`
 
 ## X-P04 `profile_images/emoji/svg` 导致图标巨大
 
@@ -68,9 +68,9 @@
 - 修复策略: 仅保留媒体白名单（`pbs.twimg.com/media`、视频缩略图）；过滤头像/emoji/svg。
 - 回归断言: 单测断言过滤生效；e2e 不再出现巨型图标。
 - 关联文件:
-  - `/Users/siancao/tmp/chrome-content-exporter/src/content/extract-main.ts`
-  - `/Users/siancao/tmp/chrome-content-exporter/src/content/clean-html.ts`
-  - `/Users/siancao/tmp/chrome-content-exporter/src/tests/clean-html.test.ts`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/content/extract-main.ts`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/content/clean-html.ts`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/tests/clean-html.test.ts`
 
 ## X-P05 X 延迟渲染导致提取时机过早
 
@@ -86,8 +86,8 @@
 - 修复策略: 加入短窗口重试（轮询锚点），超时再失败。
 - 回归断言: 单测模拟延迟 DOM 注入后可成功提取。
 - 关联文件:
-  - `/Users/siancao/tmp/chrome-content-exporter/src/content/extract-main.ts`
-  - `/Users/siancao/tmp/chrome-content-exporter/src/tests/extract-main.test.ts`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/content/extract-main.ts`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/tests/extract-main.test.ts`
 
 ## X-P06 longform 锚点缺失且未走会话 fallback
 
@@ -103,8 +103,8 @@
 - 修复策略: 加入备用锚点与结构化数据提取路径，仍失败则显式报错。
 - 回归断言: 单测覆盖主锚点缺失但 fallback 成功场景。
 - 关联文件:
-  - `/Users/siancao/tmp/chrome-content-exporter/src/content/extract-main.ts`
-  - `/Users/siancao/tmp/chrome-content-exporter/src/tests/extract-main.test.ts`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/content/extract-main.ts`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/tests/extract-main.test.ts`
 
 ## X-P07 `data-text` 分片拼接错误导致断行拆段
 
@@ -120,8 +120,8 @@
 - 修复策略: 对分片按内联语义连续拼接，仅保留真实 `br`。
 - 回归断言: 单测断言 `data-text` 场景 `brCount` 合理，段落连续。
 - 关联文件:
-  - `/Users/siancao/tmp/chrome-content-exporter/src/content/extract-main.ts`
-  - `/Users/siancao/tmp/chrome-content-exporter/src/tests/extract-main.test.ts`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/content/extract-main.ts`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/tests/extract-main.test.ts`
 
 ## X-P08 翻译样式丢失
 
@@ -137,9 +137,9 @@
 - 修复策略: 提取保留内联语义，识别沉浸式翻译 wrapper 与短句相邻译文，并渲染统一翻译块。
 - 回归断言: 单测断言出现 `translationHtml`；e2e 可见“原文+译文”层级。
 - 关联文件:
-  - `/Users/siancao/tmp/chrome-content-exporter/src/content/extract-main.ts`
-  - `/Users/siancao/tmp/chrome-content-exporter/src/content/x-renderer.ts`
-  - `/Users/siancao/tmp/chrome-content-exporter/src/reader/reader.css`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/content/extract-main.ts`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/content/x-renderer.ts`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/reader/reader.css`
 
 ## X-P09 翻译文本重复并入正文
 
@@ -155,8 +155,8 @@
 - 修复策略: 配对成功后将译文节点标记消费，避免二次入正文。
 - 回归断言: 单测断言译文仅出现在 translation 容器一次。
 - 关联文件:
-  - `/Users/siancao/tmp/chrome-content-exporter/src/content/extract-main.ts`
-  - `/Users/siancao/tmp/chrome-content-exporter/src/tests/extract-main.test.ts`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/content/extract-main.ts`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/tests/extract-main.test.ts`
 
 ## X-P10 媒体重复（top media 与 embed media 双收）
 
@@ -172,8 +172,94 @@
 - 修复策略: 采集后统一按规范化 URL 去重；渲染阶段再做一次防重。
 - 回归断言: 单测断言 `imageUrls` 无重复；e2e 页面同图仅出现一次。
 - 关联文件:
-  - `/Users/siancao/tmp/chrome-content-exporter/src/content/extract-main.ts`
-  - `/Users/siancao/tmp/chrome-content-exporter/src/content/x-renderer.ts`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/content/extract-main.ts`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/content/x-renderer.ts`
+
+## MED-P01 Medium 文章误走 generic/readability
+
+- ID: `MED-P01`
+- 触发URL: `https://medium.com/@geronimo7/training-a-latent-diffusion-model-from-scratch-897c7b77ece9`
+- 复现步骤:
+  1. 打开公开 Medium 文章。
+  2. 触发提取并打开 reader。
+  3. 观察是否混入 clap/share/tag/responses/footer。
+- 症状: 正文与站点壳层混杂，图文层级不稳定。
+- 根因: URL 分流未优先命中 Medium 专项提取。
+- 定位信号: `extractorId` 不是 `medium-v1`；输出包含 clap/tag/responses 噪音。
+- 修复策略: 在 generic 前命中 Medium `article` 专项路径，并输出自有模板。
+- 回归断言: 单测断言 `extractorId=medium-v1`；真实 URL 无互动区噪音。
+- 关联文件:
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/content/extract-main.ts`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/tests/extract-main.test.ts`
+
+## MED-P02 译文样式丢失或并回正文
+
+- ID: `MED-P02`
+- 触发URL: `https://medium.com/@geronimo7/training-a-latent-diffusion-model-from-scratch-897c7b77ece9`
+- 复现步骤:
+  1. 先用翻译扩展翻译 Medium 文章。
+  2. 触发提取并查看 reader。
+  3. 观察标题、段落、引用、图注的译文是否丢失或与正文混排。
+- 症状: 译文无层级，或直接变成普通段落。
+- 根因: 未把译文挂到语义块上，或相邻块配对过弱/过强。
+- 定位信号: canonical block 无 `translationText/translationHtml`；渲染无 `mdv1-translation*`。
+- 修复策略: 对标题、段落、引用、图注复用语义配对逻辑，渲染独立 translation block。
+- 回归断言: 单测覆盖标题、段落、引用、图注译文配对；真实页层级清晰。
+- 关联文件:
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/content/extract-main.ts`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/content/medium-renderer.ts`
+
+## MED-P03 代码块误判吞掉正文
+
+- ID: `MED-P03`
+- 触发URL: `https://medium.com/@geronimo7/training-a-latent-diffusion-model-from-scratch-897c7b77ece9`
+- 复现步骤:
+  1. 修代码块识别后重新提取文章。
+  2. 检查带函数名、反引号、括号的普通说明段落。
+  3. 观察是否被渲染成代码卡片。
+- 症状: 正文大段说明文字被错误包进代码块。
+- 根因: 代码块识别规则放宽过头，只靠文本特征判定。
+- 定位信号: 普通 `<p>` 被生成 `kind: "code"`；无 `pre/code` 等结构信号。
+- 修复策略: 代码块必须命中明确结构信号；补负测覆盖普通说明段。
+- 回归断言: 一条正测验证 `sql`/`pre` 代码块，一条负测验证普通段落仍是 `paragraph`。
+- 关联文件:
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/content/extract-main.ts`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/tests/extract-main.test.ts`
+
+## MED-P04 代码高亮丢失
+
+- ID: `MED-P04`
+- 触发URL: `https://medium.com/@geronimo7/training-a-latent-diffusion-model-from-scratch-897c7b77ece9`
+- 复现步骤:
+  1. 提取含语法高亮代码块的 Medium 文章。
+  2. 检查 reader 中代码是否只剩纯黑白文本。
+  3. 对比源页代码块中 `span.hljs-*` 是否存在。
+- 症状: 代码块仍在，但高亮全部消失。
+- 根因: 提取时只保留纯文本，或清洗时把代码块内安全样式一并剥掉。
+- 定位信号: 导出 HTML 无 `hljs-*` 或代码块内无安全 `style`。
+- 修复策略: 仅在代码块容器内保留 token span 与安全样式；正文样式继续剥离。
+- 回归断言: 单测断言代码块保留 `hljs-*` 与安全颜色；清洗测试断言样式不外溢。
+- 关联文件:
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/content/extract-main.ts`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/content/clean-html.ts`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/tests/clean-html.test.ts`
+
+## MED-P05 打印边距过大或配置入口错误
+
+- ID: `MED-P05`
+- 触发URL: `https://medium.com/@geronimo7/training-a-latent-diffusion-model-from-scratch-897c7b77ece9`
+- 复现步骤:
+  1. 打开 reader 并触发打印预览。
+  2. 观察首屏有效内容密度。
+  3. 尝试调整字号和边距，看是否需要离开 reader 去 popup 盲调。
+- 症状: PDF 留白过多，调参反馈慢。
+- 根因: 打印 CSS 没做站点优化，或排版设置入口放在 popup 而不是 reader。
+- 定位信号: `@page` 过宽；配置不能实时预览。
+- 修复策略: 仅在打印态收紧边距；把字号和边距设置放进 reader 实时预览并持久化。
+- 回归断言: 真实页打印首屏更紧凑；Reader 内调参可实时生效。
+- 关联文件:
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/reader/reader.css`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/reader/reader.ts`
 
 ## ARX-P01 `<base href>` 与相对资源未绝对化
 
@@ -189,8 +275,8 @@
 - 修复策略: 清洗阶段统一绝对化链接与图片地址。
 - 回归断言: 单测断言 URL 绝对化；e2e 图片可显示。
 - 关联文件:
-  - `/Users/siancao/tmp/chrome-content-exporter/src/content/clean-html.ts`
-  - `/Users/siancao/tmp/chrome-content-exporter/src/tests/clean-html.test.ts`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/content/clean-html.ts`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/tests/clean-html.test.ts`
 
 ## ARX-P02 transformed wrapper 导致空白/错位
 
@@ -206,8 +292,8 @@
 - 修复策略: 对 transformed wrapper 做扁平化或安全降级转换。
 - 回归断言: e2e 截图中该段不再出现异常空白块。
 - 关联文件:
-  - `/Users/siancao/tmp/chrome-content-exporter/src/content/extract-main.ts`
-  - `/Users/siancao/tmp/chrome-content-exporter/src/reader/reader.css`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/content/extract-main.ts`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/reader/reader.css`
 
 ## ARX-P03 表格布局重叠
 
@@ -223,8 +309,8 @@
 - 修复策略: 保留表格语义标签，Reader 给 table 独立滚动容器与间距。
 - 回归断言: 单测保留表格标签；e2e 表格不重叠可读。
 - 关联文件:
-  - `/Users/siancao/tmp/chrome-content-exporter/src/content/clean-html.ts`
-  - `/Users/siancao/tmp/chrome-content-exporter/src/reader/reader.css`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/content/clean-html.ts`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/reader/reader.css`
 
 ## ARX-P04 数学节点清洗过度
 
@@ -240,8 +326,8 @@
 - 修复策略: 放宽数学节点白名单，保留必要结构属性。
 - 回归断言: e2e 公式结构可见，导出后不崩。
 - 关联文件:
-  - `/Users/siancao/tmp/chrome-content-exporter/src/content/clean-html.ts`
-  - `/Users/siancao/tmp/chrome-content-exporter/src/tests/clean-html.test.ts`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/content/clean-html.ts`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/tests/clean-html.test.ts`
 
 ## ARX-P05 图表与 caption 断裂
 
@@ -257,8 +343,8 @@
 - 修复策略: 保持 `figure` 原子性，不拆分内部结构。
 - 回归断言: e2e 图表和标题紧邻显示。
 - 关联文件:
-  - `/Users/siancao/tmp/chrome-content-exporter/src/content/extract-main.ts`
-  - `/Users/siancao/tmp/chrome-content-exporter/src/content/clean-html.ts`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/content/extract-main.ts`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/content/clean-html.ts`
 
 ## ARX-P06 标题层级被压平
 
@@ -274,8 +360,8 @@
 - 修复策略: 保留标题层级标签并在 reader 定义层级样式。
 - 回归断言: 单测验证 `h1-h4` 保留；e2e 章节顺序正确。
 - 关联文件:
-  - `/Users/siancao/tmp/chrome-content-exporter/src/content/clean-html.ts`
-  - `/Users/siancao/tmp/chrome-content-exporter/src/reader/reader.css`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/content/clean-html.ts`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/reader/reader.css`
 
 ## ARX-P07 EPUB XHTML 不合法
 
@@ -291,8 +377,8 @@
 - 修复策略: EPUB 写入前执行 XHTML 序列化与标签规范化。
 - 回归断言: 单测检查关键文件结构；e2e 导出后可正常打开。
 - 关联文件:
-  - `/Users/siancao/tmp/chrome-content-exporter/src/exporters/export-epub.ts`
-  - `/Users/siancao/tmp/chrome-content-exporter/src/tests/epub.test.ts`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/exporters/export-epub.ts`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/tests/epub.test.ts`
 
 ## ARX-P08 跨域图片抓取失败未降级 warning
 
@@ -308,8 +394,8 @@
 - 修复策略: 捕获图片失败并回退外链，累积 warning 但保持导出成功。
 - 回归断言: 单测模拟 fetch fail 后 `ok:true` 且含 warning。
 - 关联文件:
-  - `/Users/siancao/tmp/chrome-content-exporter/src/exporters/export-epub.ts`
-  - `/Users/siancao/tmp/chrome-content-exporter/src/shared/types.ts`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/exporters/export-epub.ts`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/shared/types.ts`
 
 ## GEN-P01 加载项目根目录导致 `.ts MIME` 报错
 
@@ -325,8 +411,8 @@
 - 修复策略: 仅加载 `dist/`，并在文档中固定加载步骤。
 - 回归断言: README 步骤可复现成功加载。
 - 关联文件:
-  - `/Users/siancao/tmp/chrome-content-exporter/README.md`
-  - `/Users/siancao/tmp/chrome-content-exporter/manifest.json`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/README.md`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/manifest.json`
 
 ## GEN-P02 manifest 权限字段误配
 
@@ -342,7 +428,7 @@
 - 修复策略: 严格校验权限枚举，仅保留合法权限。
 - 回归断言: 重新加载无 manifest 权限错误。
 - 关联文件:
-  - `/Users/siancao/tmp/chrome-content-exporter/manifest.json`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/manifest.json`
 
 ## GEN-P03 受限页面未提前拦截
 
@@ -358,8 +444,8 @@
 - 修复策略: 提前拦截并返回“该页面不支持提取”。
 - 回归断言: 单测/集成测试对受限 URL 返回明确错误。
 - 关联文件:
-  - `/Users/siancao/tmp/chrome-content-exporter/src/background/service-worker.ts`
-  - `/Users/siancao/tmp/chrome-content-exporter/src/popup/popup.ts`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/background/service-worker.ts`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/popup/popup.ts`
 
 ## GEN-P04 test-hook 未命中造成假阳性“提取失败”
 
@@ -375,5 +461,5 @@
 - 修复策略: 对齐 test-hook 与真实消息协议，失败时输出详细日志。
 - 回归断言: 回归脚本稳定触发 reader 跳转。
 - 关联文件:
-  - `/Users/siancao/tmp/chrome-content-exporter/scripts/agent-browser-regression.sh`
-  - `/Users/siancao/tmp/chrome-content-exporter/src/content/extract-main.ts`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/scripts/agent-browser-regression.sh`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/content/extract-main.ts`

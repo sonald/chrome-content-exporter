@@ -76,7 +76,8 @@ function renderBlock(block: MediumCanonicalBlock): string {
 
   if (block.kind === "code") {
     const language = block.language ? `<div class="mdv1-code-header">${escapeHtml(block.language)}</div>` : "";
-    return `<div class="mdv1-code-block">${language}<pre class="mdv1-code"><code>${escapeHtml(block.text)}</code></pre></div>`;
+    const body = block.html?.trim() ? block.html : escapeHtml(block.text);
+    return `<div class="mdv1-code-block">${language}<pre class="mdv1-code"><code>${body}</code></pre></div>`;
   }
 
   if (block.kind === "figure") {

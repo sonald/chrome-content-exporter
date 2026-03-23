@@ -582,6 +582,89 @@ function serializeCodeNode(node: Node): string {
   return attrs ? `<span ${attrs}>${body}</span>` : `<span>${body}</span>`;
 }
 
+function buildSafeComputedCodeStyle(element: Element): string {
+  const computed = getComputedStyle(element);
+  const declarations: string[] = [];
+
+  const color = computed.color?.trim();
+  if (color && color !== "rgb(36, 36, 36)" && color !== "rgb(17, 24, 39)" && color !== "rgb(15, 23, 42)") {
+    declarations.push(`color:${color}`);
+  }
+
+  const backgroundColor = computed.backgroundColor?.trim();
+  if (backgroundColor && backgroundColor !== "rgba(0, 0, 0, 0)" && backgroundColor !== "transparent") {
+    declarations.push(`background-color:${backgroundColor}`);
+  }
+
+  const fontWeight = computed.fontWeight?.trim();
+  if (fontWeight && fontWeight !== "400") {
+    declarations.push(`font-weight:${fontWeight}`);
+  }
+
+  const fontStyle = computed.fontStyle?.trim();
+  if (fontStyle && fontStyle !== "normal") {
+    declarations.push(`font-style:${fontStyle}`);
+  }
+
+  const textDecoration = computed.textDecorationLine?.trim();
+  if (textDecoration && textDecoration !== "none") {
+    declarations.push(`text-decoration:${textDecoration}`);
+  }
+
+  return declarations.join("; ");
+}
+
+function serializeMediumCodeNode(node: Node): string {
+  if (node.nodeType === Node.TEXT_NODE) {
+    return escapeHtml(node.textContent ?? "");
+  }
+
+  if (node.nodeType !== Node.ELEMENT_NODE) {
+    return "";
+  }
+
+  const element = node as Element;
+  const tag = element.tagName.toLowerCase();
+  if (tag === "br") {
+    return "<br />";
+  }
+
+  const body = Array.from(element.childNodes).map((child) => serializeMediumCodeNode(child)).join("");
+  if (tag !== "span") {
+    return body;
+  }
+
+  const className = (element.getAttribute("class") ?? "")
+    .split(/\s+/)
+    .filter(Boolean)
+    .filter((token) => /^[a-z0-9_-]+$/i.test(token))
+    .join(" ");
+  const inlineStyle = sanitizeCodeStyleValue(element.getAttribute("style") ?? "");
+  const computedStyle = sanitizeCodeStyleValue(buildSafeComputedCodeStyle(element));
+  const style = computedStyle || inlineStyle;
+  const attrs = [className ? `class="${escapeAttr(className)}"` : "", style ? `style="${escapeAttr(style)}"` : ""]
+    .filter(Boolean)
+    .join(" ");
+
+  return attrs ? `<span ${attrs}>${body}</span>` : `<span>${body}</span>`;
+}
+
+function extractMediumCodeBlockContent(blockNode: Element): { text: string; html?: string } {
+  const codeElement = blockNode.matches("code, pre") ? blockNode : blockNode.querySelector("code, pre");
+  if (!codeElement) {
+    return {
+      text: normalizeVisibleText(extractTextWithBreaks(blockNode))
+    };
+  }
+
+  const text = normalizeVisibleText(extractTextWithBreaks(codeElement));
+  const html = Array.from(codeElement.childNodes).map((child) => serializeMediumCodeNode(child)).join("").trim();
+  return {
+    text,
+    html: html || undefined
+  };
+}
+
 function hasCodeBlockSignals(blockNode: Element): boolean {
   const className = blockNode.getAttribute("class") ?? "";
   if (className.includes("longform-code-block") || blockNode.querySelector("pre, code")) {
@@ -1801,14 +1884,16 @@ function extractMediumBodyBlocks(
     }
 
     if (tag === "pre") {
-      const text = normalizeVisibleText(extractTextWithBreaks(node));
+      const code = extractMediumCodeBlockContent(node);
+      const text = code.text;
       if (!text) {
         continue;
       }
 
       blocks.push({
         kind: "code",
-        text
+        text,
+        html: code.html
       });
       continue;
     }

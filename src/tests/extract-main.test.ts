@@ -348,4 +348,25 @@ describe("extract main", () => {
     expect(result.data?.imageUrls).toContain("https://medium.com/images/cover.png");
     expect(result.data?.warnings.join(" ")).toContain("Medium 文章专用提取逻辑（v1）");
   });
+
+  it("preserves medium code highlight spans inside exported code blocks", () => {
+    document.title = "Post | Medium";
+    document.head.innerHTML = `
+      <meta name="author" content="Geronimo" />
+      <meta property="article:published_time" content="2025-06-15T06:44:34.154Z" />
+    `;
+    document.body.innerHTML = `
+      <article>
+        <h1>Post</h1>
+        <p>${"A".repeat(160)}</p>
+        <pre><span class="base">version <span class="hljs-number" style="color: rgb(28, 0, 207)">0.33</span></span></pre>
+      </article>
+    `;
+
+    const result = extractMainFromDocument(document, "https://medium.com/@geronimo7/post");
+    expect(result.ok).toBe(true);
+    expect(result.data?.contentHtml).toContain("hljs-number");
+    expect(result.data?.contentHtml).toContain("style=\"color: rgb(28, 0, 207)\"");
+    expect(result.data?.contentHtml).toContain(">0.33<");
+  });
 });

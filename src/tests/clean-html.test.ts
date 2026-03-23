@@ -133,4 +133,25 @@ describe("clean html", () => {
     expect(result.contentHtml).toContain("https://medium.com/source");
     expect(result.imageUrls).toEqual(["https://medium.com/hero.png"]);
   });
+
+  it("keeps sanitized inline styles only inside medium code blocks", () => {
+    const rawHtml = `
+      <article class="mdv1-root">
+        <div class="mdv1-code-block">
+          <pre class="mdv1-code"><code><span class="hljs-number" style="color: rgb(28, 0, 207); position: fixed;">0.33</span></code></pre>
+        </div>
+        <p class="mdv1-paragraph"><span style="color: red;">正文</span></p>
+      </article>
+    `;
+
+    const result = cleanAndNormalizeHtml(rawHtml, "https://medium.com/@demo/post", {
+      siteName: "Medium",
+      extractorId: "medium-v1",
+      minTextLength: 1
+    });
+
+    expect(result.contentHtml).toContain("color: rgb(28, 0, 207)");
+    expect(result.contentHtml).not.toContain("position: fixed");
+    expect(result.contentHtml).not.toContain("<span style=\"color: red;\">正文</span>");
+  });
 });

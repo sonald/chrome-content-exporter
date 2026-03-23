@@ -100,6 +100,7 @@ const MEDIUM_ALLOWED_TAGS = [
 
 const MEDIUM_ALLOWED_ATTRS = [
   "class",
+  "style",
   "href",
   "src",
   "alt",
@@ -309,12 +310,35 @@ function sanitizeXTemplateHtml(rawHtml: string): string {
 }
 
 function sanitizeMediumTemplateHtml(rawHtml: string): string {
-  return DOMPurify.sanitize(rawHtml, {
+  const sanitized = DOMPurify.sanitize(rawHtml, {
     ALLOWED_TAGS: MEDIUM_ALLOWED_TAGS,
     ALLOWED_ATTR: MEDIUM_ALLOWED_ATTRS,
     FORBID_TAGS: ["script", "iframe", "object", "embed", "svg", "canvas", "video"],
-    FORBID_ATTR: ["onerror", "onload", "onclick", "style"]
+    FORBID_ATTR: ["onerror", "onload", "onclick"]
   }) as string;
+
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(`<article>${sanitized}</article>`, "text/html");
+  const root = doc.querySelector("article");
+  if (!root) {
+    return sanitized;
+  }
+
+  root.querySelectorAll<HTMLElement>("[style]").forEach((node) => {
+    if (!node.closest(".mdv1-code")) {
+      node.removeAttribute("style");
+      return;
+    }
+
+    const sanitizedStyle = sanitizeCodeStyleValue(node.getAttribute("style") ?? "");
+    if (sanitizedStyle) {
+      node.setAttribute("style", sanitizedStyle);
+    } else {
+      node.removeAttribute("style");
+    }
+  });
+
+  return root.innerHTML;
 }
 
 export function cleanAndNormalizeHtml(rawHtml: string, baseUrl: string, options: CleanOptions = {}): CleanedHtml {

@@ -41,6 +41,7 @@ export type MediumCanonicalBlock =
       kind: "code";
       text: string;
       language?: string;
+      html?: string;
     }
   | ({
       kind: "figure";
