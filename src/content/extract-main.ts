@@ -90,6 +90,8 @@ interface XArticleMeta {
   articleId: string;
 }
 
+type XResolvedViewKind = "status" | "article";
+
 function normalizeVisibleText(input: string): string {
   return input
     .replace(/[\u200B-\u200D\u2060\uFEFF\u2066-\u2069]/g, "")
@@ -193,6 +195,35 @@ function parseXArticleMeta(url: string): XArticleMeta | null {
   } catch {
     return null;
   }
+}
+
+function hasXArticleReadView(doc: Document): boolean {
+  return Boolean(
+    doc.querySelector("[data-testid='twitterArticleReadView']") ||
+      doc.querySelector("[data-testid='twitterArticleRichTextView']")
+  );
+}
+
+function resolveXViewKind(doc: Document, url: string): XResolvedViewKind | null {
+  if (hasXArticleReadView(doc)) {
+    return "article";
+  }
+
+  if (isXArticleUrl(url)) {
+    return "article";
+  }
+
+  const statusMeta = parseXStatusMeta(url);
+  if (statusMeta) {
+    const article = findExactStatusArticle(doc, statusMeta);
+    if (article?.querySelector("[data-testid='tweetText']")) {
+      return "status";
+    }
+
+    return "status";
+  }
+
+  return null;
 }
 
 function titleFallbackForX(doc: Document): string {
@@ -1382,29 +1413,31 @@ function extractXArticleBodyBlocks(richRoot: Element, baseUrl: string): XCanonic
   return applyTranslationPairs(removeDuplicateEmbedRepresentations(blocks));
 }
 
-function findPrimaryXConversationArticle(doc: Document, meta: XArticleMeta): Element | null {
+function findPrimaryXConversationArticle(doc: Document, meta?: XArticleMeta | null): Element | null {
   const candidates = Array.from(doc.querySelectorAll("article[data-testid='tweet'], article"));
   if (candidates.length === 0) {
     return null;
   }
 
-  const byArticleLink = candidates.find((article) =>
-    Array.from(article.querySelectorAll("a[href]")).some((link) => {
-      const href = link.getAttribute("href") ?? "";
-      return (
-        href.includes(`/${meta.handle ?? ""}/article/${meta.articleId}`) ||
-        href.includes(`/article/${meta.articleId}`)
-      );
-    })
-  );
-  if (byArticleLink) {
-    return byArticleLink;
+  if (meta?.articleId) {
+    const byArticleLink = candidates.find((article) =>
+      Array.from(article.querySelectorAll("a[href]")).some((link) => {
+        const href = link.getAttribute("href") ?? "";
+        return (
+          href.includes(`/${meta.handle ?? ""}/article/${meta.articleId}`) ||
+          href.includes(`/article/${meta.articleId}`)
+        );
+      })
+    );
+    if (byArticleLink) {
+      return byArticleLink;
+    }
   }
 
   return candidates.find((article) => article.querySelector("[data-testid='User-Name']")) ?? candidates[0] ?? null;
 }
 
-function extractXArticleFromConversationFallback(doc: Document, url: string, meta: XArticleMeta): XCanonicalDoc | null {
+function extractXArticleFromConversationFallback(doc: Document, url: string, meta?: XArticleMeta | null): XCanonicalDoc | null {
   const article = findPrimaryXConversationArticle(doc, meta);
   if (!article) {
     return null;
@@ -1429,8 +1462,8 @@ function extractXArticleFromConversationFallback(doc: Document, url: string, met
     title: titleFallbackForX(doc) || "X 长文",
     siteName: "X",
     author: {
-      name: extractAuthorName(article, meta.handle),
-      handle: meta.handle,
+      name: extractAuthorName(article, meta?.handle),
+      handle: meta?.handle,
       avatarUrl: extractAvatarUrl(article, url),
       verified: Boolean(article.querySelector("[data-testid='icon-verified']")),
       publishedTime: extractPublishedTime(article)
@@ -1443,13 +1476,11 @@ function extractXArticleFromConversationFallback(doc: Document, url: string, met
 
 function extractXArticleV2(doc: Document, url: string): XCanonicalDoc | null {
   const meta = parseXArticleMeta(url);
-  if (!meta) {
-    return null;
-  }
-
   const readRoot = doc.querySelector("[data-testid='twitterArticleReadView']");
-  const richRoot = readRoot?.querySelector("[data-testid='twitterArticleRichTextView']") ?? doc.querySelector("[data-testid='twitterArticleRichTextView']");
-  if (!readRoot || !richRoot) {
+  const richRoot =
+    readRoot?.querySelector("[data-testid='twitterArticleRichTextView']") ??
+    doc.querySelector("[data-testid='twitterArticleRichTextView']");
+  if (!richRoot) {
     return extractXArticleFromConversationFallback(doc, url, meta);
   }
 
@@ -1458,13 +1489,14 @@ function extractXArticleV2(doc: Document, url: string): XCanonicalDoc | null {
     return null;
   }
 
-  const titleNode = readRoot.querySelector("[data-testid='twitter-article-title'], h1, h2");
+  const titleNode = readRoot?.querySelector("[data-testid='twitter-article-title'], h1, h2") ??
+    doc.querySelector("[data-testid='twitter-article-title'], h1, h2");
   const title = (titleNode ? extractBlockRichContent(titleNode, url).text : "") || titleFallbackForX(doc) || "X 长文";
 
-  const headerScope = readRoot.querySelector("[data-testid='UserAvatar-Container']")?.closest("div") ?? readRoot;
+  const headerScope = readRoot?.querySelector("[data-testid='UserAvatar-Container']")?.closest("div") ?? readRoot ?? doc;
   const blocks = extractXArticleBodyBlocks(richRoot, url);
 
-  const topMediaItems = extractMediaItems(readRoot, url);
+  const topMediaItems = extractMediaItems(readRoot ?? richRoot, url);
   if (topMediaItems.length > 0) {
     const already = new Set<string>();
     for (const block of blocks) {
@@ -1508,8 +1540,8 @@ function extractXArticleV2(doc: Document, url: string): XCanonicalDoc | null {
     title,
     siteName: "X",
     author: {
-      name: extractAuthorName(headerScope, meta.handle),
-      handle: meta.handle,
+      name: extractAuthorName(headerScope, meta?.handle),
+      handle: meta?.handle,
       avatarUrl: extractAvatarUrl(headerScope, url),
       verified: Boolean(headerScope.querySelector("[data-testid='icon-verified']")),
       publishedTime: extractPublishedTime(headerScope)
@@ -2181,8 +2213,8 @@ function extractGenericArticle(doc: Document, url: string, extraWarnings: string
   };
 }
 
-function extractXArticle(doc: Document, url: string): RuntimeResponse<RawExtractedArticle> {
-  const canonical = isXStatusUrl(url) ? extractXStatusV2(doc, url) : extractXArticleV2(doc, url);
+function extractXArticle(doc: Document, url: string, viewKind: XResolvedViewKind): RuntimeResponse<RawExtractedArticle> {
+  const canonical = viewKind === "status" ? extractXStatusV2(doc, url) : extractXArticleV2(doc, url);
   if (!canonical) {
     return {
       ok: false,
@@ -2225,6 +2257,10 @@ function extractXArticle(doc: Document, url: string): RuntimeResponse<RawExtract
     warnings: [...canonical.warnings, ...cleaned.warnings]
   };
 
+  if (viewKind === "article" && canonical.sourceType === "article" && isXStatusUrl(url) && hasXArticleReadView(doc)) {
+    raw.warnings.unshift("当前 X status 页面命中文章阅读态，已切换到长文提取逻辑。");
+  }
+
   return {
     ok: true,
     data: raw
@@ -2233,7 +2269,15 @@ function extractXArticle(doc: Document, url: string): RuntimeResponse<RawExtract
 
 export function extractMainFromDocument(doc: Document, url: string): RuntimeResponse<RawExtractedArticle> {
   if (isXStatusUrl(url) || isXArticleUrl(url)) {
-    return extractXArticle(doc, url);
+    const viewKind = resolveXViewKind(doc, url);
+    if (!viewKind) {
+      return {
+        ok: false,
+        error: X_EXTRACTION_FAILURE_MESSAGE
+      };
+    }
+
+    return extractXArticle(doc, url, viewKind);
   }
 
   if (isMediumUrl(url)) {

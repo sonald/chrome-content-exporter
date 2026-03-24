@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Content Exporter",
   "description": "提取当前页面主要内容，并导出为 PDF / EPUB / 长图。",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "permissions": ["activeTab", "scripting", "storage", "downloads", "tabs"],
   "optional_host_permissions": ["<all_urls>"],
   "action": {

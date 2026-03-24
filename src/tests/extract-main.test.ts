@@ -32,6 +32,67 @@ describe("extract main", () => {
     expect(result.data?.warnings.join(" ")).toContain("X 帖子专用提取逻辑（v2）");
   });
 
+  it("keeps long plain status posts on the status extractor when article dom is absent", () => {
+    document.title = "Long Post on X";
+    document.body.innerHTML = `
+      <article data-testid="tweet">
+        <a href="/sample_user/status/1234567890">status</a>
+        <div data-testid="User-Name">
+          <span>Sample User</span>
+          <span>@sample_user</span>
+        </div>
+        <time datetime="2026-03-01T08:30:00.000Z"></time>
+        <div data-testid="tweetText">${"这是一个没有 longform 阅读态 DOM 的超长帖子。".repeat(30)}</div>
+      </article>
+    `;
+
+    const result = extractMainFromDocument(document, "https://x.com/sample_user/status/1234567890");
+    expect(result.ok).toBe(true);
+    expect(result.data?.extractorId).toBe("x-status-v2");
+    expect(result.data?.warnings.join(" ")).not.toContain("命中文章阅读态");
+    expect(result.data?.contentHtml).toContain("xv2-paragraph");
+    expect(result.data?.contentHtml).not.toContain("xv2-heading");
+  });
+
+  it("uses x article v2 extraction for status urls that render longform article dom", () => {
+    document.title = "X";
+    document.body.innerHTML = `
+      <div data-testid="twitterArticleReadView">
+        <div data-testid="twitter-article-title">Introducing the new full-stack vibe coding experience</div>
+        <div data-testid="User-Name">
+          <span>Google AI Studio</span>
+          <span>@GoogleAIStudio</span>
+        </div>
+        <time datetime="2026-03-19T15:35:25.000Z"></time>
+        <div data-testid="twitterArticleRichTextView">
+          <div data-block="true" class="longform-header-one">
+            <span data-text="true">Experience the difference, from prototypes to production apps</span>
+          </div>
+          <div data-block="true" class="longform-unstyled">
+            <span data-text="true">Today, we are launching a completely upgraded vibe coding experience in Google AI Studio, designed to turn your prompts into production-ready applications.</span>
+          </div>
+          <div data-block="true" class="longform-unordered-list-item"><span data-text="true">Build multiplayer experiences</span></div>
+          <div data-block="true" class="longform-unordered-list-item"><span data-text="true">Connect to real-world services</span></div>
+          <div data-block="true" class="longform-unstyled">
+            <span data-text="true">Start building today with Google AI Studio and Google Antigravity.</span>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const result = extractMainFromDocument(document, "https://x.com/GoogleAIStudio/status/2034654985850659149");
+    expect(result.ok).toBe(true);
+    expect(result.data?.extractorId).toBe("x-article-v2");
+    expect(result.data?.layoutHint).toBe("site-x-v2");
+    expect(result.data?.title).toBe("Introducing the new full-stack vibe coding experience");
+    expect(result.data?.contentHtml).toContain("xv2-heading");
+    expect(result.data?.contentHtml).toContain("xv2-list");
+    expect(result.data?.contentHtml.match(/xv2-paragraph/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
+    expect(result.data?.contentHtml).not.toContain("xv2-quote-card");
+    expect(result.data?.warnings.join(" ")).toContain("命中文章阅读态");
+    expect(result.data?.warnings.join(" ")).toContain("X 长文专用提取逻辑（v2）");
+  });
+
   it("uses x article v2 extraction with embed-post isolation and bilingual rendering", () => {
     document.title = "X";
     document.body.innerHTML = `
