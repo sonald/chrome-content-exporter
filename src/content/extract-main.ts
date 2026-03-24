@@ -372,19 +372,66 @@ function serializeInlineNode(node: Node, baseUrl: string): string {
   }
 
   if (!X_ALLOWED_INLINE_TAGS.has(tag)) {
-    return children;
+    return wrapInlineSemanticHtml(children, element);
   }
 
   if (tag === "a") {
     const href = element.getAttribute("href");
     if (!href) {
-      return children;
+      return wrapInlineSemanticHtml(children, element);
     }
 
-    return `<a href="${escapeHtml(absolutize(href, baseUrl))}" target="_blank" rel="noopener noreferrer nofollow">${children}</a>`;
+    return wrapInlineSemanticHtml(
+      `<a href="${escapeHtml(absolutize(href, baseUrl))}" target="_blank" rel="noopener noreferrer nofollow">${children}</a>`,
+      element
+    );
   }
 
-  return `<${tag}>${children}</${tag}>`;
+  return wrapInlineSemanticHtml(`<${tag}>${children}</${tag}>`, element);
+}
+
+function isBoldFontWeight(value: string): boolean {
+  const normalized = value.trim().toLowerCase();
+  if (!normalized) {
+    return false;
+  }
+
+  if (normalized === "bold") {
+    return true;
+  }
+
+  const parsed = Number.parseInt(normalized, 10);
+  return Number.isFinite(parsed) && parsed >= 600;
+}
+
+function getInlineSemanticWrappers(element: Element): Array<"strong" | "em"> {
+  const wrappers: Array<"strong" | "em"> = [];
+  const computed = getComputedStyle(element);
+  const parentComputed = element.parentElement ? getComputedStyle(element.parentElement) : null;
+  const tag = element.tagName.toLowerCase();
+
+  const currentWeight = computed.fontWeight ?? "";
+  const parentWeight = parentComputed?.fontWeight ?? "";
+  if (tag !== "strong" && tag !== "b" && isBoldFontWeight(currentWeight) && !isBoldFontWeight(parentWeight)) {
+    wrappers.push("strong");
+  }
+
+  const currentStyle = computed.fontStyle?.trim().toLowerCase() ?? "";
+  const parentStyle = parentComputed?.fontStyle?.trim().toLowerCase() ?? "";
+  if (tag !== "em" && tag !== "i" && (currentStyle === "italic" || currentStyle === "oblique") && currentStyle !== parentStyle) {
+    wrappers.push("em");
+  }
+
+  return wrappers;
+}
+
+function wrapInlineSemanticHtml(html: string, element: Element): string {
+  const wrappers = getInlineSemanticWrappers(element);
+  if (wrappers.length === 0) {
+    return html;
+  }
+
+  return wrappers.reduceRight((acc, tag) => `<${tag}>${acc}</${tag}>`, html);
 }
 
 function extractInlineRichContent(node: Element, baseUrl: string): { text: string; html?: string } {

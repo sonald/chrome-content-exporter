@@ -191,6 +191,51 @@ describe("extract main", () => {
     expect(result.data?.contentHtml.match(/对100行数据进行主键查找/g)?.length ?? 0).toBeGreaterThanOrEqual(1);
   });
 
+  it("preserves computed bold emphasis inside immersive translate wrappers", () => {
+    document.title = "X";
+    document.head.innerHTML = `
+      <style>
+        .translation-emphasis {
+          font-weight: 700;
+        }
+      </style>
+    `;
+    document.body.innerHTML = `
+      <div data-testid="twitterArticleReadView">
+        <div data-testid="twitter-article-title">The Three-Layer Hierarchy</div>
+        <div data-testid="User-Name">
+          <span>Rohit</span>
+          <span>@rohit4verse</span>
+        </div>
+        <div data-testid="twitterArticleRichTextView">
+          <div data-block="true" class="longform-header-one">
+            <span data-text="true">
+              The Three-Layer Hierarchy:
+              <font class="notranslate immersive-translate-target-wrapper" data-immersive-translate-translation-element-mark="1">
+                <font class="notranslate immersive-translate-target-translation-inline-wrapper">
+                  <font class="notranslate immersive-translate-target-inner translation-emphasis">三层结构体系：</font>
+                </font>
+              </font>
+            </span>
+          </div>
+          <div data-block="true" class="longform-unstyled">
+            <span data-text="true">Layer 1: Resources (Raw Data). The source of truth. Unprocessed logs, uploads, transcripts. Immutable and timestamped.</span>
+          </div>
+          <div data-block="true" class="longform-unstyled">
+            <span data-text="true">第一层：资源（原始数据）。这是事实的来源。未经处理的日志、上传文件、转录文本。不可更改且带有时间戳。</span>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const result = extractMainFromDocument(document, "https://x.com/rohit4verse/article/2012925228159295810");
+    expect(result.ok).toBe(true);
+    expect(result.data?.extractorId).toBe("x-article-v2");
+    expect(result.data?.contentHtml).toContain("xv2-translation-heading");
+    expect(result.data?.contentHtml).toContain("<strong>三层结构体系：</strong>");
+    expect(result.data?.contentHtml).not.toContain("translation-emphasis");
+  });
+
   it("renders inferred x article code blocks with separated language headers", () => {
     document.title = "X";
     document.body.innerHTML = `
