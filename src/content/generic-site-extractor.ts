@@ -61,9 +61,8 @@ export function extractGenericArtifact(
     siteName = adapterResult.siteName;
     warnings.push(...adapterResult.warnings);
     rawHtml = adapterResult.contentElement.innerHTML;
-
-    if (siteName?.toLowerCase() === "arxiv") {
-      layoutHint = "site-arxiv";
+    if (adapterResult.layoutHint) {
+      layoutHint = adapterResult.layoutHint;
     }
   }
 

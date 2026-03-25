@@ -23,8 +23,8 @@ describe("site adapters", () => {
     document.body.innerHTML = `
       <article>
         <h1>Blog Title</h1>
-        <p>First paragraph.</p>
-        <p>Second paragraph.</p>
+        <p>${"First paragraph. ".repeat(20)}</p>
+        <p>${"Second paragraph. ".repeat(20)}</p>
       </article>
     `;
 
@@ -32,6 +32,39 @@ describe("site adapters", () => {
     expect(result).not.toBeNull();
     expect(result?.siteName).toBe("example.com");
     expect(result?.contentElement.tagName.toLowerCase()).toBe("article");
+    expect(result?.layoutHint).toBeUndefined();
+  });
+
+  it("prefers a dominant blog content subtree over the page-level main container", () => {
+    document.body.innerHTML = `
+      <main>
+        <div class="blog-content prose">
+          <div>Back to Articles</div>
+          <div class="not-prose">Upvote 330</div>
+          <div class="not-prose">Author One Follow</div>
+          <h1>The Annotated Diffusion Model</h1>
+          <p>${"In this blog post, we go deeper into diffusion models. ".repeat(12)}</p>
+          <pre>print("hello diffusion")</pre>
+          <h2>What is a diffusion model?</h2>
+          <p>${"This section explains the forward and reverse processes. ".repeat(12)}</p>
+          <h2>More Articles from our Blog</h2>
+          <div>Related article card</div>
+          <h3>Community</h3>
+          <div>Comment thread preview</div>
+        </div>
+      </main>
+    `;
+
+    const result = extractWithSiteAdapters(document, "https://huggingface.co/blog/annotated-diffusion");
+    expect(result).not.toBeNull();
+    expect(result?.siteName).toBe("huggingface.co");
+    expect(result?.layoutHint).toBe("site-generic-dominant");
+    expect(result?.contentElement.className).toContain("blog-content");
+    expect(result?.contentElement.textContent).toContain("The Annotated Diffusion Model");
+    expect(result?.contentElement.textContent).not.toContain("Back to Articles");
+    expect(result?.contentElement.textContent).not.toContain("Upvote 330");
+    expect(result?.contentElement.textContent).not.toContain("More Articles from our Blog");
+    expect(result?.contentElement.textContent).not.toContain("Community");
   });
 
   it("matches openai index article container", () => {

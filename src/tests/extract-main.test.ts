@@ -358,6 +358,52 @@ describe("extract main", () => {
     expect(result.data?.extractorId).toBe("generic");
   });
 
+  it("uses the dominant generic container path for article-heavy pages without a semantic article tag", () => {
+    document.title = "The Annotated Diffusion Model";
+    document.body.innerHTML = `
+      <main>
+        <div class="blog-content prose">
+          <div>Back to Articles</div>
+          <div class="not-prose">Upvote 330</div>
+          <div class="not-prose">Niels Rogge nielsr Follow Kashif Rasul kashif Follow</div>
+          <h1>The Annotated Diffusion Model</h1>
+          <p>${"In this blog post, we'll take a deeper look into diffusion models. ".repeat(14)}</p>
+          <pre>from torch import nn\nprint("hello diffusion")</pre>
+          <h2>What is a diffusion model?</h2>
+          <p>${"A neural network learns to gradually denoise data starting from pure noise. ".repeat(14)}</p>
+          <figure>
+            <img src="/assets/cover.png" alt="cover" />
+            <figcaption>Diffusion overview.</figcaption>
+          </figure>
+          <h2>More Articles from our Blog</h2>
+          <div>
+            <h3>LoRA training scripts of the world, unite!</h3>
+            <p>Related article card</p>
+          </div>
+          <h3>Community</h3>
+          <div>
+            <p>Comment thread preview</p>
+          </div>
+        </div>
+      </main>
+    `;
+
+    const result = extractMainFromDocument(document, "https://huggingface.co/blog/annotated-diffusion");
+    expect(result.ok).toBe(true);
+    expect(result.data?.extractorId).toBe("generic");
+    expect(result.data?.layoutHint).toBe("site-generic-dominant");
+    expect(result.data?.title).toBe("The Annotated Diffusion Model");
+    expect(result.data?.contentHtml).toContain("What is a diffusion model?");
+    expect(result.data?.contentHtml).toContain("from torch import nn");
+    expect(result.data?.contentHtml).toContain("https://huggingface.co/assets/cover.png");
+    expect(result.data?.contentHtml).not.toContain("Back to Articles");
+    expect(result.data?.contentHtml).not.toContain("Upvote 330");
+    expect(result.data?.contentHtml).not.toContain("More Articles from our Blog");
+    expect(result.data?.contentHtml).not.toContain("Community");
+    expect(result.data?.contentHtml).not.toContain("Comment thread preview");
+    expect(result.data?.imageUrls).toContain("https://huggingface.co/assets/cover.png");
+  });
+
   it("uses openai adapter and strips keep-reading style-heavy section", () => {
     document.title = "Harness engineering: leveraging Codex in an agent-first world | OpenAI";
     document.body.innerHTML = `
