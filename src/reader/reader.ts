@@ -1,7 +1,4 @@
-import { exportImagePdf } from "../exporters/export-image-pdf";
-import { exportOfflineEpub } from "../exporters/export-epub";
-import { exportLongImage } from "../exporters/export-long-image";
-import { exportPrintPdf } from "../exporters/export-print-pdf";
+import { getExporterDefinition } from "./exporter-registry";
 import { sendRuntimeMessage } from "../shared/message-bus";
 import {
   DEFAULT_EXPORT_APPEARANCE_SETTINGS,
@@ -252,75 +249,25 @@ async function runExporter(format: ExportFormat): Promise<ExportResult> {
     };
   }
 
-  if (format === "print-pdf") {
-    return exportPrintPdf();
+  const exporter = getExporterDefinition(format);
+  if (exporter.ensureReady) {
+    const ready = await exporter.ensureReady({ article, articleContentNode });
+    if (!ready.ok) {
+      return {
+        ok: false,
+        error: ready.error ?? "导出准备失败。"
+      };
+    }
   }
 
-  if (format === "image-pdf") {
-    return exportImagePdf(articleContentNode, article.title);
-  }
-
-  if (format === "long-image") {
-    return exportLongImage(articleContentNode, article.title);
-  }
-
-  return exportOfflineEpub(article);
-}
-
-async function ensureEpubPermission(format: ExportFormat): Promise<{ ok: boolean; error?: string }> {
-  if (format !== "epub-offline") {
-    return { ok: true };
-  }
-
-  if (!chrome.permissions?.contains || !chrome.permissions?.request) {
-    return { ok: true };
-  }
-
-  const hasPermission = await chrome.permissions.contains({ origins: ["<all_urls>"] });
-  if (hasPermission) {
-    return { ok: true };
-  }
-
-  const granted = await chrome.permissions.request({ origins: ["<all_urls>"] });
-  if (!granted) {
-    return {
-      ok: false,
-      error: "需要授权站点访问权限，才能下载图片并打包离线 EPUB。"
-    };
-  }
-
-  return { ok: true };
+  return exporter.run({ article, articleContentNode });
 }
 
 async function exportByFormat(format: ExportFormat): Promise<void> {
-  if (!sessionId) {
-    setStatus("缺少 sessionId，无法导出。", "error");
-    return;
-  }
-
   setButtonsDisabled(true);
   setStatus("正在准备导出...");
 
   try {
-    const permissionResult = await ensureEpubPermission(format);
-    if (!permissionResult.ok) {
-      setStatus(permissionResult.error ?? "权限申请失败。", "error");
-      return;
-    }
-
-    const prepareResponse = await sendRuntimeMessage<RuntimeResponse<SessionArticleData>>({
-      type: "EXPORT_ARTICLE",
-      payload: {
-        sessionId,
-        format
-      }
-    });
-
-    if (!prepareResponse.ok) {
-      setStatus(prepareResponse.error ?? "导出准备失败。", "error");
-      return;
-    }
-
     const result = await runExporter(format);
     if (!result.ok) {
       setStatus(result.error ?? "导出失败。", "error");

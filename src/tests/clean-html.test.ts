@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { cleanAndNormalizeHtml } from "../content/clean-html";
+import {
+  cleanAndNormalizeHtml,
+  MEDIUM_POST_PROCESS_POLICY,
+  OPENAI_POST_PROCESS_POLICY,
+  X_POST_PROCESS_POLICY
+} from "../content/clean-html";
 
 describe("clean html", () => {
   it("removes dangerous tags and normalizes urls", () => {
@@ -33,8 +38,7 @@ describe("clean html", () => {
     `;
 
     const result = cleanAndNormalizeHtml(rawHtml, "https://x.com/demo/status/1", {
-      siteName: "X",
-      extractorId: "x-status-v2",
+      policy: X_POST_PROCESS_POLICY,
       minTextLength: 1
     });
 
@@ -62,8 +66,7 @@ describe("clean html", () => {
     `;
 
     const result = cleanAndNormalizeHtml(rawHtml, "https://x.com/demo/article/1", {
-      siteName: "X",
-      extractorId: "x-article-v2",
+      policy: X_POST_PROCESS_POLICY,
       minTextLength: 1
     });
 
@@ -90,7 +93,7 @@ describe("clean html", () => {
     `;
 
     const result = cleanAndNormalizeHtml(rawHtml, "https://openai.com/index/harness-engineering/", {
-      siteName: "OpenAI",
+      policy: OPENAI_POST_PROCESS_POLICY,
       minTextLength: 1
     });
 
@@ -120,8 +123,7 @@ describe("clean html", () => {
     `;
 
     const result = cleanAndNormalizeHtml(rawHtml, "https://medium.com/@demo/post", {
-      siteName: "Medium",
-      extractorId: "medium-v1",
+      policy: MEDIUM_POST_PROCESS_POLICY,
       minTextLength: 1
     });
 
@@ -145,8 +147,7 @@ describe("clean html", () => {
     `;
 
     const result = cleanAndNormalizeHtml(rawHtml, "https://medium.com/@demo/post", {
-      siteName: "Medium",
-      extractorId: "medium-v1",
+      policy: MEDIUM_POST_PROCESS_POLICY,
       minTextLength: 1
     });
 

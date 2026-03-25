@@ -133,28 +133,6 @@ async function handleGetSessionArticle(
   };
 }
 
-async function handleExport(
-  payload: RuntimeMessage["payload"]
-): Promise<RuntimeResponse<SessionArticleData>> {
-  const sessionId = payload?.sessionId;
-  if (!sessionId) {
-    return { ok: false, error: "缺少 sessionId。" };
-  }
-
-  const article = await getArticle(sessionId);
-  if (!article) {
-    return {
-      ok: false,
-      error: "会话数据不存在，请重新提取正文。"
-    };
-  }
-
-  return {
-    ok: true,
-    data: { article }
-  };
-}
-
 chrome.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) => {
   if (!isRuntimeMessage(message)) {
     return;
@@ -165,10 +143,8 @@ chrome.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) =
       let response: RuntimeResponse;
       if (message.type === "EXTRACT_ACTIVE_TAB") {
         response = await handleExtractActiveTab();
-      } else if (message.type === "GET_SESSION_ARTICLE") {
-        response = await handleGetSessionArticle(message.payload);
       } else {
-        response = await handleExport(message.payload);
+        response = await handleGetSessionArticle(message.payload);
       }
 
       sendResponse(response);

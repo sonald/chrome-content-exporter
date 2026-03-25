@@ -6,15 +6,15 @@ describe("message bus", () => {
     expect(isRuntimeMessage({ type: "EXTRACT_ACTIVE_TAB" })).toBe(true);
     expect(
       isRuntimeMessage({
-        type: "EXPORT_ARTICLE",
-        payload: { sessionId: "abc", format: "epub-offline" }
+        type: "GET_SESSION_ARTICLE",
+        payload: { sessionId: "abc" }
       })
     ).toBe(true);
 
     expect(isRuntimeMessage({ type: "UNKNOWN" })).toBe(false);
     expect(
       isRuntimeMessage({
-        type: "EXPORT_ARTICLE",
+        type: "GET_SESSION_ARTICLE",
         payload: { sessionId: 1 }
       })
     ).toBe(false);

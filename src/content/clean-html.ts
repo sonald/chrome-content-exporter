@@ -1,5 +1,5 @@
 import DOMPurify from "dompurify";
-import type { ExtractorId } from "../shared/types";
+import { sanitizeCodeStyleValue } from "./code-serialization";
 
 const STRIP_TAGS = ["script", "style", "noscript", "iframe", "form", "nav", "aside", "footer", "button"];
 const STRIP_SELECTORS = [
@@ -177,41 +177,6 @@ function stripInlineStyles(root: HTMLElement): void {
   root.querySelectorAll<HTMLElement>("[style]").forEach((node) => node.removeAttribute("style"));
 }
 
-function sanitizeCodeStyleValue(styleValue: string): string {
-  const safeRules: string[] = [];
-
-  for (const declaration of styleValue.split(";")) {
-    const [rawProperty, ...rawValueParts] = declaration.split(":");
-    const property = rawProperty?.trim().toLowerCase();
-    const value = rawValueParts.join(":").trim().replace(/\s+/g, " ");
-    if (!property || !value) {
-      continue;
-    }
-
-    const isColorValue = /^(#[0-9a-f]{3,8}|rgba?\([\d\s.,%]+\)|hsla?\([\d\s.,%]+\)|[a-z]+)$/i.test(value);
-    if ((property === "color" || property === "background-color") && isColorValue) {
-      safeRules.push(`${property}: ${value}`);
-      continue;
-    }
-
-    if (property === "font-weight" && /^(normal|bold|[1-9]00)$/i.test(value)) {
-      safeRules.push(`${property}: ${value}`);
-      continue;
-    }
-
-    if (property === "font-style" && /^(normal|italic|oblique)$/i.test(value)) {
-      safeRules.push(`${property}: ${value}`);
-      continue;
-    }
-
-    if (property === "text-decoration" && /^(none|underline|line-through|underline line-through)$/i.test(value)) {
-      safeRules.push(`${property}: ${value}`);
-    }
-  }
-
-  return safeRules.join("; ");
-}
-
 function stripOpenAiNoise(root: HTMLElement): void {
   const normalize = (value: string): string => value.replace(/\s+/g, " ").trim();
 
@@ -271,11 +236,44 @@ export interface CleanedHtml {
   warnings: string[];
 }
 
+export type PreCleanStep = "strip-noise" | "strip-openai-noise" | "strip-inline-styles";
+export type NormalizationStep = "links-and-images";
+export type SanitizerProfile = "default" | "x-v2" | "medium-v1";
+
+export interface PostProcessPolicy {
+  preCleanSteps: PreCleanStep[];
+  normalizationSteps: NormalizationStep[];
+  sanitizerProfile: SanitizerProfile;
+}
+
 interface CleanOptions {
   minTextLength?: number;
-  siteName?: string;
-  extractorId?: ExtractorId;
+  policy?: PostProcessPolicy;
 }
+
+export const DEFAULT_POST_PROCESS_POLICY: PostProcessPolicy = {
+  preCleanSteps: ["strip-noise"],
+  normalizationSteps: ["links-and-images"],
+  sanitizerProfile: "default"
+};
+
+export const X_POST_PROCESS_POLICY: PostProcessPolicy = {
+  preCleanSteps: [],
+  normalizationSteps: ["links-and-images"],
+  sanitizerProfile: "x-v2"
+};
+
+export const MEDIUM_POST_PROCESS_POLICY: PostProcessPolicy = {
+  preCleanSteps: [],
+  normalizationSteps: ["links-and-images"],
+  sanitizerProfile: "medium-v1"
+};
+
+export const OPENAI_POST_PROCESS_POLICY: PostProcessPolicy = {
+  preCleanSteps: ["strip-noise", "strip-openai-noise", "strip-inline-styles"],
+  normalizationSteps: ["links-and-images"],
+  sanitizerProfile: "default"
+};
 
 function sanitizeXTemplateHtml(rawHtml: string): string {
   const sanitized = DOMPurify.sanitize(rawHtml, {
@@ -341,13 +339,51 @@ function sanitizeMediumTemplateHtml(rawHtml: string): string {
   return root.innerHTML;
 }
 
+function runPreCleanStep(root: HTMLElement, step: PreCleanStep): void {
+  if (step === "strip-noise") {
+    stripNoise(root);
+    return;
+  }
+
+  if (step === "strip-openai-noise") {
+    stripOpenAiNoise(root);
+    return;
+  }
+
+  stripInlineStyles(root);
+}
+
+function runNormalizationStep(root: HTMLElement, baseUrl: string, step: NormalizationStep): void {
+  if (step === "links-and-images") {
+    normalizeLinksAndImages(root, baseUrl);
+  }
+}
+
+function sanitizeByProfile(rawHtml: string, profile: SanitizerProfile): string {
+  if (profile === "x-v2") {
+    return sanitizeXTemplateHtml(rawHtml);
+  }
+
+  if (profile === "medium-v1") {
+    return sanitizeMediumTemplateHtml(rawHtml);
+  }
+
+  return DOMPurify.sanitize(rawHtml, {
+    USE_PROFILES: {
+      html: true,
+      svg: true,
+      svgFilters: true,
+      mathMl: true
+    },
+    FORBID_TAGS: ["script", "iframe", "object", "embed"],
+    FORBID_ATTR: ["onerror", "onload", "onclick"]
+  }) as string;
+}
+
 export function cleanAndNormalizeHtml(rawHtml: string, baseUrl: string, options: CleanOptions = {}): CleanedHtml {
   const warnings: string[] = [];
   const minTextLength = options.minTextLength ?? 400;
-  const isOpenAi = isOpenAiSite(options.siteName);
-  const isXTemplate = options.siteName?.toLowerCase() === "x" &&
-    (options.extractorId === "x-status-v2" || options.extractorId === "x-article-v2");
-  const isMediumTemplate = options.siteName?.toLowerCase() === "medium" && options.extractorId === "medium-v1";
+  const policy = options.policy ?? DEFAULT_POST_PROCESS_POLICY;
   const parser = new DOMParser();
   const doc = parser.parseFromString(`<article>${rawHtml}</article>`, "text/html");
   const root = doc.querySelector("article");
@@ -361,29 +397,15 @@ export function cleanAndNormalizeHtml(rawHtml: string, baseUrl: string, options:
     };
   }
 
-  if (!isXTemplate && !isMediumTemplate) {
-    stripNoise(root);
-    if (isOpenAi) {
-      stripOpenAiNoise(root);
-      stripInlineStyles(root);
-    }
+  for (const step of policy.preCleanSteps) {
+    runPreCleanStep(root, step);
   }
-  normalizeLinksAndImages(root, baseUrl);
 
-  const sanitized = isXTemplate
-    ? sanitizeXTemplateHtml(root.innerHTML)
-    : isMediumTemplate
-      ? sanitizeMediumTemplateHtml(root.innerHTML)
-    : (DOMPurify.sanitize(root.innerHTML, {
-        USE_PROFILES: {
-          html: true,
-          svg: true,
-          svgFilters: true,
-          mathMl: true
-        },
-        FORBID_TAGS: ["script", "iframe", "object", "embed"],
-        FORBID_ATTR: ["onerror", "onload", "onclick"]
-      }) as string);
+  for (const step of policy.normalizationSteps) {
+    runNormalizationStep(root, baseUrl, step);
+  }
+
+  const sanitized = sanitizeByProfile(root.innerHTML, policy.sanitizerProfile);
 
   const safeDoc = parser.parseFromString(`<article>${sanitized}</article>`, "text/html");
   const safeRoot = safeDoc.querySelector("article");
