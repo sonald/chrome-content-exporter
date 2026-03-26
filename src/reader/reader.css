@@ -271,6 +271,121 @@ body {
   padding: 12px;
 }
 
+.article :not(pre) > code {
+  padding: 0.08em 0.35em;
+  border-radius: 6px;
+  background: #eef2ff;
+  color: #312e81;
+  font-size: 0.92em;
+}
+
+.article .highlighter-rouge,
+.article .highlight {
+  margin: 1em 0;
+}
+
+.article .highlighter-rouge .highlight,
+.article .highlight pre {
+  margin: 0;
+}
+
+.article pre .c,
+.article pre .c1,
+.article pre .cm,
+.article pre .cp,
+.article pre .cs {
+  color: #94a3b8;
+  font-style: italic;
+}
+
+.article pre .k,
+.article pre .kc,
+.article pre .kd,
+.article pre .kn,
+.article pre .kp,
+.article pre .kr,
+.article pre .kt,
+.article pre .ow {
+  color: #d946ef;
+  font-weight: 600;
+}
+
+.article pre .s,
+.article pre .s1,
+.article pre .s2,
+.article pre .sa,
+.article pre .sb,
+.article pre .sc,
+.article pre .sd,
+.article pre .se,
+.article pre .sh,
+.article pre .si,
+.article pre .sr,
+.article pre .ss {
+  color: #34d399;
+}
+
+.article pre .m,
+.article pre .mb,
+.article pre .mf,
+.article pre .mh,
+.article pre .mi,
+.article pre .mo,
+.article pre .il {
+  color: #fb923c;
+}
+
+.article pre .na,
+.article pre .nb,
+.article pre .nc,
+.article pre .nd,
+.article pre .ne,
+.article pre .nf,
+.article pre .fm,
+.article pre .nn,
+.article pre .nt,
+.article pre .nv,
+.article pre .vc,
+.article pre .vg,
+.article pre .vi,
+.article pre .vm {
+  color: #60a5fa;
+}
+
+.article pre .o,
+.article pre .p,
+.article pre .w {
+  color: #cbd5e1;
+}
+
+.article .ce-math {
+  color: #111827;
+}
+
+.article .ce-math-inline {
+  display: inline-block;
+  margin: 0 0.12em;
+  vertical-align: -0.18em;
+}
+
+.article .ce-math-display {
+  display: block;
+  max-width: 100%;
+  margin: 1rem 0;
+  overflow-x: auto;
+  text-align: center;
+}
+
+.article .ce-math math {
+  font-size: 1.02em;
+}
+
+.article .ce-math .katex-error {
+  color: #b91c1c;
+  font-family: "JetBrains Mono", "Menlo", monospace;
+  white-space: pre-wrap;
+}
+
 .article h1,
 .article h2,
 .article h3,

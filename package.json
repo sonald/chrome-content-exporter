@@ -15,7 +15,8 @@
     "dompurify": "^3.2.4",
     "html2canvas": "^1.4.1",
     "jspdf": "^3.0.3",
-    "jszip": "^3.10.1"
+    "jszip": "^3.10.1",
+    "katex": "^0.16.42"
   },
   "devDependencies": {
     "@crxjs/vite-plugin": "^2.2.0",

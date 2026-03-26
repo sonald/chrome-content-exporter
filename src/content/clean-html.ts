@@ -1,5 +1,6 @@
 import DOMPurify from "dompurify";
 import { sanitizeCodeStyleValue } from "./code-serialization";
+import { renderMathToMarkup } from "./math-renderer";
 
 const STRIP_TAGS = ["script", "style", "noscript", "iframe", "form", "nav", "aside", "footer", "button"];
 const STRIP_SELECTORS = [
@@ -275,6 +276,97 @@ export const OPENAI_POST_PROCESS_POLICY: PostProcessPolicy = {
   sanitizerProfile: "default"
 };
 
+const MATH_EXPRESSION_PATTERN = /\\\[((?:\\.|[\s\S])*?)\\\]|\\\(((?:\\.|[\s\S])*?)\\\)/g;
+
+function shouldSkipMathRendering(node: Node): boolean {
+  const parent = node.parentElement;
+  if (!parent) {
+    return true;
+  }
+
+  return Boolean(parent.closest("pre, code, script, style, textarea, .katex, math"));
+}
+
+function buildMathReplacementFragment(doc: Document, sourceText: string): DocumentFragment | null {
+  const matches = Array.from(sourceText.matchAll(MATH_EXPRESSION_PATTERN));
+  if (matches.length === 0) {
+    return null;
+  }
+
+  const fragment = doc.createDocumentFragment();
+  let cursor = 0;
+
+  for (const match of matches) {
+    const matchedText = match[0];
+    const start = match.index ?? 0;
+    if (start > cursor) {
+      fragment.append(doc.createTextNode(sourceText.slice(cursor, start)));
+    }
+
+    const expression = (match[1] ?? match[2] ?? "").trim();
+    const displayMode = Boolean(match[1]);
+    if (!expression) {
+      fragment.append(doc.createTextNode(matchedText));
+      cursor = start + matchedText.length;
+      continue;
+    }
+
+    try {
+      const wrapper = doc.createElement("span");
+      wrapper.className = displayMode ? "ce-math ce-math-display" : "ce-math ce-math-inline";
+      wrapper.innerHTML = renderMathToMarkup(expression, {
+        displayMode,
+        output: "mathml",
+        throwOnError: false,
+        strict: "ignore"
+      });
+      wrapper.querySelectorAll("annotation").forEach((node) => node.remove());
+      wrapper.querySelectorAll("semantics").forEach((node) => {
+        const replacementNodes = Array.from(node.childNodes).filter(
+          (child) => !(child instanceof Element && child.tagName.toLowerCase() === "annotation")
+        );
+        if (replacementNodes.length > 0) {
+          node.replaceWith(...replacementNodes);
+        }
+      });
+      wrapper.querySelectorAll("[style]").forEach((node) => node.removeAttribute("style"));
+      fragment.append(wrapper);
+    } catch {
+      fragment.append(doc.createTextNode(matchedText));
+    }
+
+    cursor = start + matchedText.length;
+  }
+
+  if (cursor < sourceText.length) {
+    fragment.append(doc.createTextNode(sourceText.slice(cursor)));
+  }
+
+  return fragment;
+}
+
+function renderLatexMath(root: HTMLElement): void {
+  const candidateParents = [root, ...Array.from(root.querySelectorAll("*"))];
+  const textNodes = candidateParents
+    .flatMap((element) => Array.from(element.childNodes))
+    .filter((node): node is Text => node.nodeType === Node.TEXT_NODE)
+    .filter((node) => {
+      const text = node.textContent ?? "";
+      return text.includes("\\(") || text.includes("\\[");
+    })
+    .filter((node) => !shouldSkipMathRendering(node));
+
+  for (const node of textNodes) {
+    const sourceText = node.textContent ?? "";
+    const replacement = buildMathReplacementFragment(root.ownerDocument, sourceText);
+    if (!replacement) {
+      continue;
+    }
+
+    node.replaceWith(replacement);
+  }
+}
+
 function sanitizeXTemplateHtml(rawHtml: string): string {
   const sanitized = DOMPurify.sanitize(rawHtml, {
     ALLOWED_TAGS: X_ALLOWED_TAGS,
@@ -404,6 +496,8 @@ export function cleanAndNormalizeHtml(rawHtml: string, baseUrl: string, options:
   for (const step of policy.normalizationSteps) {
     runNormalizationStep(root, baseUrl, step);
   }
+
+  renderLatexMath(root);
 
   const sanitized = sanitizeByProfile(root.innerHTML, policy.sanitizerProfile);
 

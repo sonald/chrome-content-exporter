@@ -6,6 +6,7 @@ interface AdapterConfig {
   selectors: string[];
   siteName: string;
   layoutHint?: LayoutHint;
+  publishedTimeResolver?: (doc: Document, contentElement: Element) => string | undefined;
 }
 
 interface SelectorResult {
@@ -20,10 +21,22 @@ export interface AdapterResult {
   byline?: string;
   siteName?: string;
   layoutHint?: LayoutHint;
+  publishedTime?: string;
   warnings: string[];
 }
 
 const ADAPTERS: AdapterConfig[] = [
+  {
+    hostMatch: (hostname) => hostname === "karpathy.github.io" || hostname === "karpathy.ai" || hostname.endsWith(".karpathy.ai"),
+    selectors: ["article.post-content", ".post-content"],
+    siteName: "Andrej Karpathy blog",
+    publishedTimeResolver: (_doc, contentElement) => {
+      const postRoot = contentElement.closest(".post");
+      const meta = postRoot?.querySelector(".post-header .meta, header .meta");
+      const publishedTime = normalizedText(meta);
+      return publishedTime || undefined;
+    }
+  },
   {
     hostMatch: (hostname) => hostname === "arxiv.org" || hostname.endsWith(".arxiv.org"),
     selectors: [".ltx_page_content", ".ltx_document", "article", "#content", "main"],
@@ -373,6 +386,7 @@ export function extractWithSiteAdapters(doc: Document, url: string): AdapterResu
         byline: findByline(doc),
         siteName: adapter.siteName,
         layoutHint: adapter.layoutHint,
+        publishedTime: adapter.publishedTimeResolver?.(doc, matched.element),
         warnings
       };
     }

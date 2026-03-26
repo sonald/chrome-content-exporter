@@ -19,6 +19,28 @@ describe("site adapters", () => {
     expect(result?.title).toContain("Paper Title");
   });
 
+  it("matches karpathy blog post content and published date", () => {
+    document.body.innerHTML = `
+      <div class="post">
+        <header class="post-header">
+          <h1>microgpt</h1>
+          <p class="meta">Feb 12, 2026</p>
+        </header>
+        <article class="post-content">
+          <p>${"A compact GPT implementation explained line by line. ".repeat(12)}</p>
+          <pre>print("microgpt")</pre>
+        </article>
+      </div>
+    `;
+
+    const result = extractWithSiteAdapters(document, "https://karpathy.github.io/2026/02/12/microgpt/");
+    expect(result).not.toBeNull();
+    expect(result?.siteName).toBe("Andrej Karpathy blog");
+    expect(result?.publishedTime).toBe("Feb 12, 2026");
+    expect(result?.contentElement.tagName.toLowerCase()).toBe("article");
+    expect(result?.contentElement.className).toContain("post-content");
+  });
+
   it("falls back to generic article selector", () => {
     document.body.innerHTML = `
       <article>
@@ -33,6 +55,27 @@ describe("site adapters", () => {
     expect(result?.siteName).toBe("example.com");
     expect(result?.contentElement.tagName.toLowerCase()).toBe("article");
     expect(result?.layoutHint).toBeUndefined();
+  });
+
+  it("keeps non-karpathy post-content pages on the generic hostname fallback", () => {
+    document.body.innerHTML = `
+      <div class="post">
+        <header class="post-header">
+          <h1>Generic Blog Title</h1>
+          <p class="meta">Mar 1, 2026</p>
+        </header>
+        <article class="post-content">
+          <p>${"First paragraph. ".repeat(20)}</p>
+          <p>${"Second paragraph. ".repeat(20)}</p>
+        </article>
+      </div>
+    `;
+
+    const result = extractWithSiteAdapters(document, "https://example.com/blog/post");
+    expect(result).not.toBeNull();
+    expect(result?.siteName).toBe("example.com");
+    expect(result?.publishedTime).toBeUndefined();
+    expect(result?.contentElement.className).toContain("post-content");
   });
 
   it("prefers a dominant blog content subtree over the page-level main container", () => {

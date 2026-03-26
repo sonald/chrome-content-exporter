@@ -341,6 +341,45 @@ describe("extract main", () => {
     expect(result.error).toContain("无法稳定提取正文");
   });
 
+  it("uses karpathy blog adapter metadata on jekyll-style posts", () => {
+    document.title = "microgpt";
+    document.body.innerHTML = `
+      <header class="site-header">
+        <a class="site-title" href="/">Andrej Karpathy blog</a>
+        <nav><a href="/about/">About</a></nav>
+      </header>
+      <div class="post">
+        <header class="post-header">
+          <h1>microgpt</h1>
+          <p class="meta">Feb 12, 2026</p>
+        </header>
+        <article class="post-content">
+          <p>${"This is a brief guide to my new art project microgpt. ".repeat(12)}</p>
+          <p>Gradient rule \\(\\frac{\\partial L}{\\partial c} = \\frac{1}{a}\\).</p>
+          <div class="language-python highlighter-rouge">
+            <div class="highlight">
+              <pre class="highlight"><code><span class="k">print</span><span class="p">(</span><span class="s">"microgpt"</span><span class="p">)</span></code></pre>
+            </div>
+          </div>
+        </article>
+      </div>
+    `;
+
+    const result = extractMainFromDocument(document, "https://karpathy.github.io/2026/02/12/microgpt/");
+    expect(result.ok).toBe(true);
+    expect(result.data?.extractorId).toBe("generic");
+    expect(result.data?.siteName).toBe("Andrej Karpathy blog");
+    expect(result.data?.publishedTime).toBe("Feb 12, 2026");
+    expect(result.data?.title).toBe("microgpt");
+    expect(result.data?.contentHtml).toContain("ce-math-inline");
+    expect(result.data?.contentHtml).toContain("<math");
+    expect(result.data?.contentHtml).toContain("language-python");
+    expect(result.data?.contentHtml).toContain('class="k"');
+    expect(result.data?.contentHtml).toContain(">print<");
+    expect(result.data?.contentHtml).toContain(">\"microgpt\"<");
+    expect(result.data?.contentHtml).not.toContain("About");
+  });
+
   it("resolves relative asset urls with base href for arxiv html", () => {
     document.title = "arXiv";
     document.head.innerHTML = "<base href=\"/html/2602.16819v1/\" />";

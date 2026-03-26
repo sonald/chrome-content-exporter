@@ -25,6 +25,26 @@ describe("clean html", () => {
     expect(result.textContent).toContain("Title");
   });
 
+  it("renders latex delimiters into mathml while leaving code samples untouched", () => {
+    const rawHtml = `
+      <p>Inline math \\(a^2 + b^2 = c^2\\) should render.</p>
+      <p>Display math:</p>
+      <p>\\[\\frac{\\partial L}{\\partial c} = \\frac{1}{a}\\]</p>
+      <pre><code>literal \\(do_not_render\\)</code></pre>
+    `;
+
+    const result = cleanAndNormalizeHtml(rawHtml, "https://example.com/post", {
+      minTextLength: 1
+    });
+
+    expect(result.contentHtml).toContain("ce-math-inline");
+    expect(result.contentHtml).toContain("ce-math-display");
+    expect(result.contentHtml).toContain("<math");
+    expect(result.contentHtml).toContain("<mfrac>");
+    expect(result.contentHtml).not.toContain("\\frac{\\partial L}{\\partial c}");
+    expect(result.contentHtml).toContain("literal \\(do_not_render\\)");
+  });
+
   it("enforces x template whitelist for x-v2 extractors", () => {
     const rawHtml = `
       <article class="xv2-root" data-source-type="status">

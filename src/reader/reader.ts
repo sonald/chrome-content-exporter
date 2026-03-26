@@ -224,6 +224,9 @@ function renderArticle(data: ExtractedArticle): void {
     if (data.siteName) {
       meta.push(data.siteName);
     }
+    if (data.publishedTime) {
+      meta.push(data.publishedTime);
+    }
     if (data.sourceUrl) {
       meta.push(data.sourceUrl);
     }

@@ -51,6 +51,7 @@ export function extractGenericArtifact(
   let byline: string | undefined;
   let excerpt: string | undefined;
   let siteName: string | undefined;
+  let publishedTime: string | undefined;
   let rawHtml = "";
   let layoutHint: ExtractorArtifact<GenericExtractionModel>["layoutHint"] = "default";
 
@@ -59,6 +60,7 @@ export function extractGenericArtifact(
     title = adapterResult.title;
     byline = adapterResult.byline;
     siteName = adapterResult.siteName;
+    publishedTime = adapterResult.publishedTime;
     warnings.push(...adapterResult.warnings);
     rawHtml = adapterResult.contentElement.innerHTML;
     if (adapterResult.layoutHint) {
@@ -93,7 +95,7 @@ export function extractGenericArtifact(
       excerpt,
       siteName,
       lang: doc.documentElement.lang || undefined,
-      publishedTime: getMetaContent(doc, [
+      publishedTime: publishedTime ?? getMetaContent(doc, [
         "meta[property='article:published_time']",
         "meta[name='pubdate']",
         "meta[name='date']",
