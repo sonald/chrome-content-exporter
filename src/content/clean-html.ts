@@ -120,6 +120,96 @@ function absolutize(url: string, baseUrl: string): string {
   }
 }
 
+function unwrapOptimizedImageUrl(url: string): string {
+  try {
+    const parsed = new URL(url);
+    if (!/^\/_next\/image$/i.test(parsed.pathname)) {
+      return url;
+    }
+
+    const originalUrl = parsed.searchParams.get("url");
+    if (!originalUrl) {
+      return url;
+    }
+
+    return new URL(originalUrl, parsed.origin).toString();
+  } catch {
+    return url;
+  }
+}
+
+function scoreSrcsetDescriptor(descriptor: string | undefined): number {
+  if (!descriptor) {
+    return 1;
+  }
+
+  const trimmed = descriptor.trim().toLowerCase();
+  if (trimmed.endsWith("w")) {
+    const value = Number.parseFloat(trimmed.slice(0, -1));
+    return Number.isFinite(value) ? value : 1;
+  }
+
+  if (trimmed.endsWith("x")) {
+    const value = Number.parseFloat(trimmed.slice(0, -1));
+    return Number.isFinite(value) ? value * 1000 : 1;
+  }
+
+  return 1;
+}
+
+function parseSrcsetCandidates(srcset: string): Array<{ url: string; score: number }> {
+  return srcset
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+    .map((entry) => {
+      const parts = entry.split(/\s+/);
+      return {
+        url: parts[0] ?? "",
+        score: scoreSrcsetDescriptor(parts[1])
+      };
+    })
+    .filter((candidate) => Boolean(candidate.url));
+}
+
+function resolveImageSource(image: HTMLImageElement, baseUrl: string): string | null {
+  const candidates: Array<{ url: string; score: number }> = [];
+  const src = image.getAttribute("src");
+  const dataSrc = image.getAttribute("data-src");
+  const srcset = image.getAttribute("srcset");
+  const dataSrcset = image.getAttribute("data-srcset");
+
+  if (src) {
+    candidates.push({ url: src, score: 1 });
+  }
+
+  if (dataSrc) {
+    candidates.push({ url: dataSrc, score: 1.5 });
+  }
+
+  if (srcset) {
+    candidates.push(...parseSrcsetCandidates(srcset));
+  }
+
+  if (dataSrcset) {
+    candidates.push(...parseSrcsetCandidates(dataSrcset).map((candidate) => ({
+      ...candidate,
+      score: candidate.score + 0.5
+    })));
+  }
+
+  if (candidates.length === 0) {
+    return null;
+  }
+
+  const preferred = candidates.sort((left, right) => right.score - left.score)[0];
+  if (!preferred) {
+    return null;
+  }
+
+  return unwrapOptimizedImageUrl(absolutize(preferred.url, baseUrl));
+}
+
 function normalizeLinksAndImages(root: HTMLElement, baseUrl: string): void {
   for (const anchor of Array.from(root.querySelectorAll("a[href]"))) {
     const href = anchor.getAttribute("href");
@@ -130,13 +220,17 @@ function normalizeLinksAndImages(root: HTMLElement, baseUrl: string): void {
     anchor.setAttribute("href", absolutize(href, baseUrl));
   }
 
-  for (const image of Array.from(root.querySelectorAll("img[src]"))) {
-    const src = image.getAttribute("src");
-    if (!src) {
+  for (const image of Array.from(root.querySelectorAll("img"))) {
+    const normalizedSrc = resolveImageSource(image, baseUrl);
+    if (!normalizedSrc) {
       continue;
     }
 
-    image.setAttribute("src", absolutize(src, baseUrl));
+    image.setAttribute("src", normalizedSrc);
+    image.removeAttribute("srcset");
+    image.removeAttribute("sizes");
+    image.removeAttribute("data-src");
+    image.removeAttribute("data-srcset");
   }
 }
 

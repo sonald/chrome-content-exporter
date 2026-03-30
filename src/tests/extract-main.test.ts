@@ -476,6 +476,34 @@ describe("extract main", () => {
     expect(result.data?.imageUrls).toContain("https://openai.com/hero.png");
   });
 
+  it("normalizes anthropic nextjs image assets to their original cdn urls", () => {
+    document.title = "Claude Code auto mode: a safer way to skip permissions | Anthropic";
+    document.body.innerHTML = `
+      <main>
+        <article>
+          <h1>Claude Code auto mode: a safer way to skip permissions</h1>
+          <p>${"Anthropic auto mode article body. ".repeat(30)}</p>
+          <figure>
+            <img
+              src="/_next/image?url=https%3A%2F%2Fwww-cdn.anthropic.com%2Fimages%2F4zrzovbb%2Fwebsite%2Fd6b34bdb92808fd5739e4d14340a1752d5607dda-1920x1920.png&w=3840&q=75"
+              srcset="/_next/image?url=https%3A%2F%2Fwww-cdn.anthropic.com%2Fimages%2F4zrzovbb%2Fwebsite%2Fd6b34bdb92808fd5739e4d14340a1752d5607dda-1920x1920.png&w=1920&q=75 1x, /_next/image?url=https%3A%2F%2Fwww-cdn.anthropic.com%2Fimages%2F4zrzovbb%2Fwebsite%2Fd6b34bdb92808fd5739e4d14340a1752d5607dda-1920x1920.png&w=3840&q=75 2x"
+            />
+          </figure>
+        </article>
+      </main>
+    `;
+
+    const result = extractMainFromDocument(document, "https://www.anthropic.com/engineering/claude-code-auto-mode");
+    expect(result.ok).toBe(true);
+    expect(result.data?.contentHtml).toContain(
+      "https://www-cdn.anthropic.com/images/4zrzovbb/website/d6b34bdb92808fd5739e4d14340a1752d5607dda-1920x1920.png"
+    );
+    expect(result.data?.contentHtml).not.toContain("/_next/image?");
+    expect(result.data?.imageUrls).toContain(
+      "https://www-cdn.anthropic.com/images/4zrzovbb/website/d6b34bdb92808fd5739e4d14340a1752d5607dda-1920x1920.png"
+    );
+  });
+
   it("uses medium v1 extraction with semantic renderer output", () => {
     document.title = "Training a Latent Diffusion Model From Scratch | Medium";
     document.head.innerHTML = `

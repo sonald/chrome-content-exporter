@@ -125,6 +125,33 @@ describe("clean html", () => {
     expect(result.imageUrls).toContain("https://openai.com/hero.png");
   });
 
+  it("unwraps nextjs optimized image urls into stable origin assets", () => {
+    const rawHtml = `
+      <article>
+        <p>${"A".repeat(180)}</p>
+        <figure>
+          <img
+            src="/_next/image?url=https%3A%2F%2Fwww-cdn.anthropic.com%2Fimages%2F4zrzovbb%2Fwebsite%2Fd6b34bdb92808fd5739e4d14340a1752d5607dda-1920x1920.png&w=3840&q=75"
+            srcset="/_next/image?url=https%3A%2F%2Fwww-cdn.anthropic.com%2Fimages%2F4zrzovbb%2Fwebsite%2Fd6b34bdb92808fd5739e4d14340a1752d5607dda-1920x1920.png&w=1920&q=75 1x, /_next/image?url=https%3A%2F%2Fwww-cdn.anthropic.com%2Fimages%2F4zrzovbb%2Fwebsite%2Fd6b34bdb92808fd5739e4d14340a1752d5607dda-1920x1920.png&w=3840&q=75 2x"
+          />
+        </figure>
+      </article>
+    `;
+
+    const result = cleanAndNormalizeHtml(rawHtml, "https://www.anthropic.com/engineering/claude-code-auto-mode", {
+      minTextLength: 1
+    });
+
+    expect(result.contentHtml).toContain(
+      "https://www-cdn.anthropic.com/images/4zrzovbb/website/d6b34bdb92808fd5739e4d14340a1752d5607dda-1920x1920.png"
+    );
+    expect(result.contentHtml).not.toContain("/_next/image?");
+    expect(result.contentHtml).not.toContain("srcset=");
+    expect(result.imageUrls).toEqual([
+      "https://www-cdn.anthropic.com/images/4zrzovbb/website/d6b34bdb92808fd5739e4d14340a1752d5607dda-1920x1920.png"
+    ]);
+  });
+
   it("enforces medium template whitelist for medium-v1 extractor", () => {
     const rawHtml = `
       <article class="mdv1-root">
