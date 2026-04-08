@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractMainFromDocument } from "../content/extract-main";
+import { extractMainFromDocument } from "../content/extract-pipeline";
 
 describe("extract main", () => {
   it("uses x status v2 extraction with canonical template output", () => {

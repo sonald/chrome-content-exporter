@@ -10,6 +10,15 @@ export interface CapturedSlice {
   offset: number;
 }
 
+function disposeCanvas(canvas: HTMLCanvasElement): void {
+  canvas.width = 0;
+  canvas.height = 0;
+}
+
+function yieldToBrowserFrame(): Promise<void> {
+  return new Promise((resolve) => requestAnimationFrame(() => resolve()));
+}
+
 async function waitForImages(root: HTMLElement): Promise<void> {
   const images = Array.from(root.querySelectorAll("img"));
   if (images.length === 0) {
@@ -36,10 +45,10 @@ async function waitForImages(root: HTMLElement): Promise<void> {
   );
 }
 
-export async function captureElementSlices(
+export async function* captureElementSliceStream(
   sourceElement: HTMLElement,
   options: CaptureOptions = {}
-): Promise<CapturedSlice[]> {
+): AsyncGenerator<CapturedSlice, void, void> {
   const sliceHeight = options.sliceHeight ?? 1600;
   const scale = options.scale ?? 2;
   const width = Math.max(Math.ceil(sourceElement.scrollWidth), 1);
@@ -69,14 +78,12 @@ export async function captureElementSlices(
     }
     await waitForImages(clone);
 
-    const slices: CapturedSlice[] = [];
-
     for (let offset = 0; offset < totalHeight; offset += sliceHeight) {
       const currentHeight = Math.min(sliceHeight, totalHeight - offset);
       sandbox.style.height = `${currentHeight}px`;
       clone.style.transform = `translateY(-${offset}px)`;
 
-      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      await yieldToBrowserFrame();
 
       const canvas = await html2canvas(sandbox, {
         scale,
@@ -88,11 +95,30 @@ export async function captureElementSlices(
         windowHeight: currentHeight
       });
 
-      slices.push({ canvas, offset });
+      yield { canvas, offset };
     }
-
-    return slices;
   } finally {
     sandbox.remove();
   }
 }
+
+export async function captureElementSlices(
+  sourceElement: HTMLElement,
+  options: CaptureOptions = {}
+): Promise<CapturedSlice[]> {
+  const slices: CapturedSlice[] = [];
+
+  try {
+    for await (const slice of captureElementSliceStream(sourceElement, options)) {
+      slices.push(slice);
+    }
+
+    return slices;
+  } catch (error) {
+    slices.forEach(({ canvas }) => disposeCanvas(canvas));
+    throw error;
+  }
+}
+
+export { disposeCanvas };
+export { yieldToBrowserFrame };

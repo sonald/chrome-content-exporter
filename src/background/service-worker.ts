@@ -1,5 +1,13 @@
 import { isRuntimeMessage } from "../shared/message-bus";
-import { getArticle, saveArticle } from "../shared/storage";
+import {
+  deleteArticle,
+  deleteReaderTabSession,
+  getArticle,
+  getReaderTabSession,
+  pruneStoredArticles,
+  saveArticle,
+  saveReaderTabSession
+} from "../shared/storage";
 import {
   CONTENT_EXTRACT_MESSAGE,
   type ExtractActiveTabData,
@@ -84,7 +92,10 @@ async function handleExtractActiveTab(): Promise<RuntimeResponse<ExtractActiveTa
 
   const readerUrl = new URL(chrome.runtime.getURL("src/reader/reader.html"));
   readerUrl.searchParams.set("sessionId", sessionId);
-  await chrome.tabs.create({ url: readerUrl.toString() });
+  const readerTab = await chrome.tabs.create({ url: readerUrl.toString() });
+  if (typeof readerTab.id === "number") {
+    await saveReaderTabSession(readerTab.id, sessionId);
+  }
 
   return {
     ok: true,
@@ -114,6 +125,8 @@ function bindCommandShortcut(): void {
 async function handleGetSessionArticle(
   payload: RuntimeMessage["payload"]
 ): Promise<RuntimeResponse<SessionArticleData>> {
+  await pruneStoredArticles();
+
   const sessionId = payload?.sessionId;
   if (!sessionId) {
     return { ok: false, error: "缺少 sessionId。" };
@@ -133,6 +146,36 @@ async function handleGetSessionArticle(
   };
 }
 
+async function handleDeleteSessionArticle(
+  payload: RuntimeMessage["payload"],
+  senderTabId?: number
+): Promise<RuntimeResponse> {
+  const sessionId = payload?.sessionId;
+  if (!sessionId) {
+    return { ok: false, error: "缺少 sessionId。" };
+  }
+
+  await deleteArticle(sessionId);
+  if (typeof senderTabId === "number") {
+    await deleteReaderTabSession(senderTabId);
+  }
+  return { ok: true };
+}
+
+async function handleReaderTabRemoved(tabId: number): Promise<void> {
+  const sessionId = await getReaderTabSession(tabId);
+  await deleteReaderTabSession(tabId);
+  if (sessionId) {
+    await deleteArticle(sessionId);
+  }
+}
+
+function bindTabCleanup(): void {
+  chrome.tabs.onRemoved.addListener((tabId) => {
+    void handleReaderTabRemoved(tabId);
+  });
+}
+
 chrome.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) => {
   if (!isRuntimeMessage(message)) {
     return;
@@ -143,6 +186,8 @@ chrome.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) =
       let response: RuntimeResponse;
       if (message.type === "EXTRACT_ACTIVE_TAB") {
         response = await handleExtractActiveTab();
+      } else if (message.type === "DELETE_SESSION_ARTICLE") {
+        response = await handleDeleteSessionArticle(message.payload, _sender.tab?.id);
       } else {
         response = await handleGetSessionArticle(message.payload);
       }
@@ -158,3 +203,5 @@ chrome.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) =
 });
 
 bindCommandShortcut();
+bindTabCleanup();
+void pruneStoredArticles();

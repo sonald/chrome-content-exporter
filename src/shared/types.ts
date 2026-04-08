@@ -27,7 +27,7 @@ export interface ExtractedArticle {
 }
 
 export interface RuntimeMessage {
-  type: "EXTRACT_ACTIVE_TAB" | "GET_SESSION_ARTICLE";
+  type: "EXTRACT_ACTIVE_TAB" | "GET_SESSION_ARTICLE" | "DELETE_SESSION_ARTICLE";
   payload?: {
     sessionId?: string;
   };

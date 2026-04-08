@@ -3,11 +3,26 @@ import {
   type ExtractActiveTabData,
   type RuntimeResponse
 } from "../shared/types";
-import { extractMainFromDocumentWithRetry } from "./extract-pipeline";
 
 const TEST_HOOK_QUERY_PARAM = "__ce_test_hook";
 const TEST_TRIGGER_MESSAGE = "CONTENT_EXPORTER_TEST_TRIGGER";
 const TEST_TRIGGER_RESULT_MESSAGE = "CONTENT_EXPORTER_TEST_TRIGGER_RESULT";
+const TEST_HOOK_READY_ATTR = "data-content-exporter-test-hook-ready";
+const CONTENT_BRIDGE_BOUND_FLAG = "__contentExporterBridgeBound";
+const TEST_HOOK_BOUND_FLAG = "__contentExporterTestHookBound";
+
+type ContentExporterWindow = Window & {
+  [CONTENT_BRIDGE_BOUND_FLAG]?: boolean;
+  [TEST_HOOK_BOUND_FLAG]?: boolean;
+};
+
+let extractPipelineModulePromise: Promise<typeof import("./extract-pipeline")> | undefined;
+
+async function extractMainFromDocumentWithRetry(documentNode: Document, url: string) {
+  extractPipelineModulePromise ??= import("./extract-pipeline");
+  const module = await extractPipelineModulePromise;
+  return module.extractMainFromDocumentWithRetry(documentNode, url);
+}
 
 function isTestHookEnabled(url: string): boolean {
   try {
@@ -32,21 +47,17 @@ function isTestHookEnabled(url: string): boolean {
 }
 
 function bindTestHookBridge(): void {
-  if (!isTestHookEnabled(location.href) || !chrome.runtime?.sendMessage) {
+  const runtimeWindow = window as ContentExporterWindow;
+  if (!isTestHookEnabled(location.href) || !chrome.runtime?.sendMessage || runtimeWindow[TEST_HOOK_BOUND_FLAG]) {
     return;
   }
 
-  window.addEventListener("message", (event) => {
-    if (event.source !== window || !event.data || typeof event.data !== "object") {
-      return;
-    }
+  runtimeWindow[TEST_HOOK_BOUND_FLAG] = true;
+  document.documentElement.setAttribute(TEST_HOOK_READY_ATTR, "1");
 
-    const payload = event.data as { type?: string; requestId?: string };
-    if (payload.type !== TEST_TRIGGER_MESSAGE) {
-      return;
-    }
+  const handleTrigger = (requestIdValue: string) => {
+    const requestId = requestIdValue || String(Date.now());
 
-    const requestId = typeof payload.requestId === "string" ? payload.requestId : String(Date.now());
     void chrome.runtime
       .sendMessage({
         type: "EXTRACT_ACTIVE_TAB"
@@ -75,11 +86,32 @@ function bindTestHookBridge(): void {
           "*"
         );
       });
+  };
+
+  window.addEventListener("message", (event) => {
+    if (event.source !== window || !event.data || typeof event.data !== "object") {
+      return;
+    }
+
+    const payload = event.data as { type?: string; requestId?: string };
+    if (payload.type !== TEST_TRIGGER_MESSAGE) {
+      return;
+    }
+
+    handleTrigger(typeof payload.requestId === "string" ? payload.requestId : String(Date.now()));
+  });
+
+  document.addEventListener(TEST_TRIGGER_MESSAGE, (event) => {
+    const detail = event instanceof CustomEvent ? event.detail : undefined;
+    const requestId = detail && typeof detail.requestId === "string" ? detail.requestId : String(Date.now());
+    handleTrigger(requestId);
   });
 }
 
 export function bindContentExtractBridge(): void {
-  if (typeof chrome !== "undefined" && chrome.runtime?.onMessage) {
+  const runtimeWindow = window as ContentExporterWindow;
+  if (typeof chrome !== "undefined" && chrome.runtime?.onMessage && !runtimeWindow[CONTENT_BRIDGE_BOUND_FLAG]) {
+    runtimeWindow[CONTENT_BRIDGE_BOUND_FLAG] = true;
     chrome.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) => {
       if (!message || typeof message !== "object") {
         return;

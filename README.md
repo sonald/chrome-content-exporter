@@ -44,13 +44,23 @@ cd /Users/siancao/work/ai/vibecoding/chrome-content-exporter
 bash ./scripts/agent-browser-regression.sh "https://arxiv.org/html/2602.16819v1" "https://x.com/aparnadhinak/status/2026798086291427435"
 ```
 
+运行压力回归（默认同一外网页面重复 12 轮，校验 session 回收与缓存上限）：
+
+```bash
+cd /Users/siancao/work/ai/vibecoding/chrome-content-exporter
+npm run test:e2e:agent-browser:stress
+```
+
 脚本会做这些事情：
 
 1. 用 `agent-browser --extension dist` 启动并加载扩展。
 2. 打开目标 URL（自动追加 `__ce_test_hook=1` 参数，仅用于自动化触发）。
 3. 通过内容脚本 test hook 触发提取（不依赖浏览器快捷键）。
 4. 检查是否进入 `reader.html` 且正文状态正常。
-5. 输出截图、页面文本和报告到 `tmp/agent-browser-regression/<timestamp>/`。
+5. 对首个 smoke case 触发一次长图导出 smoke，并拦截下载 API，避免系统保存对话框阻塞。
+6. 关闭 reader 后重新打开同一个 `reader.html?sessionId=...`，确认会话已失效。
+7. 在压力模式下重复多轮提取，检查缓存条目不会超过上限。
+8. 输出截图、页面文本和报告到 `tmp/agent-browser-regression/<timestamp>/`。
 
 ## 项目内技能
 

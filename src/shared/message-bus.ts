@@ -12,7 +12,11 @@ export function isRuntimeMessage(value: unknown): value is RuntimeMessage {
   }
 
   const candidate = value as Partial<RuntimeMessage>;
-  if (candidate.type !== "EXTRACT_ACTIVE_TAB" && candidate.type !== "GET_SESSION_ARTICLE") {
+  if (
+    candidate.type !== "EXTRACT_ACTIVE_TAB" &&
+    candidate.type !== "GET_SESSION_ARTICLE" &&
+    candidate.type !== "DELETE_SESSION_ARTICLE"
+  ) {
     return false;
   }
 

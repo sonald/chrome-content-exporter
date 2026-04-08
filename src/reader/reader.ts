@@ -36,6 +36,7 @@ const sessionId = params.get("sessionId");
 let article: ExtractedArticle | null = null;
 let appearanceSaveTimer: number | undefined;
 let appearanceStatusTimer: number | undefined;
+let sessionCleanupSent = false;
 
 function ensureDynamicSettingsStyle(): HTMLStyleElement {
   const existing = document.getElementById(dynamicSettingsStyleId);
@@ -331,6 +332,32 @@ async function loadAppearanceSettings(): Promise<void> {
   applyAppearanceSettings(settings);
 }
 
+function clearPendingAppearanceTimers(): void {
+  if (appearanceSaveTimer) {
+    window.clearTimeout(appearanceSaveTimer);
+    appearanceSaveTimer = undefined;
+  }
+
+  if (appearanceStatusTimer) {
+    window.clearTimeout(appearanceStatusTimer);
+    appearanceStatusTimer = undefined;
+  }
+}
+
+function cleanupSessionArticle(): void {
+  if (!sessionId || sessionCleanupSent) {
+    return;
+  }
+
+  sessionCleanupSent = true;
+  void sendRuntimeMessage<RuntimeResponse>({
+    type: "DELETE_SESSION_ARTICLE",
+    payload: { sessionId }
+  }).catch(() => {
+    // Ignore unload-time delivery failures. Background TTL cleanup is the fallback.
+  });
+}
+
 actionButtons.forEach((button) => {
   button.addEventListener("click", () => {
     const format = button.dataset.format as ExportFormat | undefined;
@@ -365,6 +392,11 @@ appearanceResetButton?.addEventListener("click", () => {
   }
 
   void persistAppearanceSettings(DEFAULT_EXPORT_APPEARANCE_SETTINGS, "已恢复默认排版设置。");
+});
+
+window.addEventListener("pagehide", () => {
+  clearPendingAppearanceTimers();
+  cleanupSessionArticle();
 });
 
 void loadAppearanceSettings();

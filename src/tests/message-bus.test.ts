@@ -10,6 +10,12 @@ describe("message bus", () => {
         payload: { sessionId: "abc" }
       })
     ).toBe(true);
+    expect(
+      isRuntimeMessage({
+        type: "DELETE_SESSION_ARTICLE",
+        payload: { sessionId: "abc" }
+      })
+    ).toBe(true);
 
     expect(isRuntimeMessage({ type: "UNKNOWN" })).toBe(false);
     expect(
