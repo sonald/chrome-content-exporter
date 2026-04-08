@@ -45,6 +45,7 @@ describe("service worker lifecycle", () => {
   let runtimeMessageListener: RuntimeMessageListener | undefined;
   let tabRemovedListener: TabRemovedListener | undefined;
   let sendMessageMock: ReturnType<typeof vi.fn>;
+  let executeScriptMock: ReturnType<typeof vi.fn>;
 
   beforeEach(async () => {
     vi.resetModules();
@@ -62,6 +63,7 @@ describe("service worker lifecycle", () => {
         warnings: []
       }
     });
+    executeScriptMock = vi.fn().mockResolvedValue(undefined);
 
     (globalThis as unknown as { chrome: typeof chrome }).chrome = {
       runtime: {
@@ -86,6 +88,9 @@ describe("service worker lifecycle", () => {
             tabRemovedListener = listener;
           }
         }
+      },
+      scripting: {
+        executeScript: executeScriptMock
       },
       storage: {
         session: createStorageArea(sessionStore),
@@ -136,5 +141,32 @@ describe("service worker lifecycle", () => {
 
     expect(sessionStore[`article:${sessionId}`]).toBeTruthy();
     expect(sessionStore["reader-tab:42"]).toBe(sessionId);
+  });
+
+  it("injects the content script when the tab has no receiving end", async () => {
+    const sendResponse = vi.fn();
+    sendMessageMock
+      .mockRejectedValueOnce(new Error("Could not establish connection. Receiving end does not exist."))
+      .mockResolvedValueOnce({
+        ok: true,
+        data: {
+          sourceUrl: "https://example.com/post",
+          title: "Recovered",
+          contentHtml: "<p>recovered</p>",
+          textContent: "recovered",
+          imageUrls: [],
+          warnings: []
+        }
+      });
+
+    runtimeMessageListener?.({ type: "EXTRACT_ACTIVE_TAB" }, {} as chrome.runtime.MessageSender, sendResponse);
+    await flushBackgroundTasks();
+
+    expect(executeScriptMock).toHaveBeenCalledOnce();
+    expect(sendMessageMock).toHaveBeenCalledTimes(2);
+    expect(sendResponse.mock.calls[0]?.[0]).toMatchObject({
+      ok: true,
+      data: { sessionId: expect.any(String) }
+    });
   });
 });

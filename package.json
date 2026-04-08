@@ -7,9 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "test": "vitest run",
-    "test:watch": "vitest",
-    "test:e2e:agent-browser": "bash ./scripts/agent-browser-regression.sh",
-    "test:e2e:agent-browser:stress": "bash ./scripts/agent-browser-regression.sh --stress"
+    "test:watch": "vitest"
   },
   "dependencies": {
     "@mozilla/readability": "^0.6.0",

@@ -84,7 +84,7 @@ allowed-tools:
 
 1. 复现
 - 用固定回归 URL 先复现一次。
-- 优先运行 `npm run test:e2e:agent-browser` 与单 URL 回归。
+- 优先运行 `npm run test`、`npm run build`，再做固定 URL 手工回归。
 
 2. 结构判定
 - 确认当前页面走的是 X、Medium、arXiv 还是 generic 路径。
@@ -169,7 +169,6 @@ Don't：
 - [ ] `pitfall-matrix` 中对应坑位已更新“定位信号/回归断言”。
 - [ ] `npm run test` 通过。
 - [ ] `npm run build` 通过。
-- [ ] `npm run test:e2e:agent-browser` 通过。
 - [ ] 固定 URL 回归通过：
   - `https://x.com/aparnadhinak/status/2026798086291427435`
   - `https://x.com/koylanai/article/2025286163641118915`

@@ -452,7 +452,7 @@
 - ID: `GEN-P04`
 - 触发URL: 任意测试 URL + `__ce_test_hook=1`
 - 复现步骤:
-  1. 执行 `npm run test:e2e:agent-browser`。
+  1. 在浏览器中打开带 `__ce_test_hook=1` 的测试 URL。
   2. 观察是否停留在原页面未跳转 reader。
   3. 查看 test hook 参数是否被拦截或遗漏。
 - 症状: 自动化报告失败，但手动点击扩展可成功。
@@ -461,5 +461,4 @@
 - 修复策略: 对齐 test-hook 与真实消息协议，失败时输出详细日志。
 - 回归断言: 回归脚本稳定触发 reader 跳转。
 - 关联文件:
-  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/scripts/agent-browser-regression.sh`
   - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/content/extract-main.ts`

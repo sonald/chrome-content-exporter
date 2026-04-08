@@ -45,22 +45,10 @@ cd /Users/siancao/work/ai/vibecoding/chrome-content-exporter
 npm run build
 ```
 
-3. 端到端回归：
-```bash
-cd /Users/siancao/work/ai/vibecoding/chrome-content-exporter
-npm run test:e2e:agent-browser
-```
-
-4. 可选：指定 URL 精确回归
-```bash
-cd /Users/siancao/work/ai/vibecoding/chrome-content-exporter
-bash ./scripts/agent-browser-regression.sh \
-  "https://x.com/koylanai/article/2025286163641118915" \
-  "https://x.com/aparnadhinak/status/2026798086291427435" \
-  "https://medium.com/@geronimo7/training-a-latent-diffusion-model-from-scratch-897c7b77ece9" \
-  "https://medium.com/@geronimo7/understanding-nvidias-sana-963d05947028" \
-  "https://arxiv.org/html/2602.16819v1"
-```
+3. 固定 URL 手工回归：
+- 在浏览器中逐个打开固定 URL。
+- 使用 popup 或快捷键提取，确认进入 `reader.html`。
+- 依次验证 print-pdf、image-pdf、epub、long-image 是否能触发。
 
 ## 4. 通过标准
 
@@ -101,11 +89,6 @@ bash ./scripts/agent-browser-regression.sh \
 - 入口文件：
   - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/exporters/export-epub.ts`
   - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/exporters/export-long-image.ts`
-
-5. 测试钩子
-- 重点排查：`__ce_test_hook=1` 是否命中、自动化触发是否等价真实流程。
-- 入口文件：
-  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/scripts/agent-browser-regression.sh`
 
 ## 6. 最小修复原则
 

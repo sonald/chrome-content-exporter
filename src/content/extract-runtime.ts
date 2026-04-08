@@ -3,6 +3,7 @@ import {
   type ExtractActiveTabData,
   type RuntimeResponse
 } from "../shared/types";
+import extractPipelineRuntimeScript from "./extract-pipeline-runtime?script";
 
 const TEST_HOOK_QUERY_PARAM = "__ce_test_hook";
 const TEST_TRIGGER_MESSAGE = "CONTENT_EXPORTER_TEST_TRIGGER";
@@ -10,18 +11,35 @@ const TEST_TRIGGER_RESULT_MESSAGE = "CONTENT_EXPORTER_TEST_TRIGGER_RESULT";
 const TEST_HOOK_READY_ATTR = "data-content-exporter-test-hook-ready";
 const CONTENT_BRIDGE_BOUND_FLAG = "__contentExporterBridgeBound";
 const TEST_HOOK_BOUND_FLAG = "__contentExporterTestHookBound";
+const EXTRACT_PIPELINE_RUNTIME_KEY = "__contentExporterExtractPipelineRuntime";
 
 type ContentExporterWindow = Window & {
   [CONTENT_BRIDGE_BOUND_FLAG]?: boolean;
   [TEST_HOOK_BOUND_FLAG]?: boolean;
+  [EXTRACT_PIPELINE_RUNTIME_KEY]?: typeof import("./extract-pipeline").extractMainFromDocumentWithRetry;
 };
 
-let extractPipelineModulePromise: Promise<typeof import("./extract-pipeline")> | undefined;
+let extractPipelineModulePromise: Promise<typeof import("./extract-pipeline").extractMainFromDocumentWithRetry> | undefined;
 
 async function extractMainFromDocumentWithRetry(documentNode: Document, url: string) {
-  extractPipelineModulePromise ??= import("./extract-pipeline");
-  const module = await extractPipelineModulePromise;
-  return module.extractMainFromDocumentWithRetry(documentNode, url);
+  extractPipelineModulePromise ??= (async () => {
+    if (!window[EXTRACT_PIPELINE_RUNTIME_KEY]) {
+      await import(
+        /* @vite-ignore */
+        chrome.runtime.getURL(extractPipelineRuntimeScript)
+      );
+    }
+
+    const runtime = window[EXTRACT_PIPELINE_RUNTIME_KEY];
+    if (!runtime) {
+      throw new Error("提取运行时未初始化。");
+    }
+
+    return runtime;
+  })();
+
+  const runtime = await extractPipelineModulePromise;
+  return runtime(documentNode, url);
 }
 
 function isTestHookEnabled(url: string): boolean {

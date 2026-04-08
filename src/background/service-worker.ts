@@ -1,4 +1,5 @@
 import { isRuntimeMessage } from "../shared/message-bus";
+import contentScriptLoaderFile from "../content/extract-main?script";
 import {
   deleteArticle,
   deleteReaderTabSession,
@@ -42,6 +43,19 @@ function unsupportedReason(url: string): string | null {
   return null;
 }
 
+async function requestContentExtraction(tabId: number): Promise<RuntimeResponse<RawExtractedArticle>> {
+  return (await chrome.tabs.sendMessage(tabId, {
+    type: CONTENT_EXTRACT_MESSAGE
+  })) as RuntimeResponse<RawExtractedArticle>;
+}
+
+async function ensureContentScriptInjected(tabId: number): Promise<void> {
+  await chrome.scripting.executeScript({
+    target: { tabId },
+    files: [contentScriptLoaderFile]
+  });
+}
+
 async function handleExtractActiveTab(): Promise<RuntimeResponse<ExtractActiveTabData>> {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (!tab?.id || !tab.url) {
@@ -55,22 +69,26 @@ async function handleExtractActiveTab(): Promise<RuntimeResponse<ExtractActiveTa
 
   let extraction: RuntimeResponse<RawExtractedArticle>;
   try {
-    extraction = (await chrome.tabs.sendMessage(tab.id, {
-      type: CONTENT_EXTRACT_MESSAGE
-    })) as RuntimeResponse<RawExtractedArticle>;
+    extraction = await requestContentExtraction(tab.id);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    if (message.includes("Receiving end does not exist")) {
+    if (message.includes("Receiving end does not exist") || message.includes("Could not establish connection")) {
+      try {
+        await ensureContentScriptInjected(tab.id);
+        extraction = await requestContentExtraction(tab.id);
+      } catch (retryError) {
+        const retryMessage = retryError instanceof Error ? retryError.message : String(retryError);
+        return {
+          ok: false,
+          error: `页面内容脚本注入失败：${retryMessage}`
+        };
+      }
+    } else {
       return {
         ok: false,
-        error: "页面内容脚本尚未加载，请刷新页面后重试。"
+        error: `提取失败：${message}`
       };
     }
-
-    return {
-      ok: false,
-      error: `提取失败：${message}`
-    };
   }
 
   if (!extraction.ok || !extraction.data) {
