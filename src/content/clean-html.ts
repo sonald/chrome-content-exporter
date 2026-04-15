@@ -11,7 +11,17 @@ const STRIP_SELECTORS = [
   "[class*='related']",
   "[class*='recommend']",
   "[class*='share']",
-  "[aria-label*='share' i]"
+  "[aria-label*='share' i]",
+  "nav[aria-label*='table of contents' i]",
+  "[role='doc-toc']",
+  "#TOC",
+  ".left-toc",
+  ".column-margin",
+  ".margin-sidebar",
+  "#quarto-margin-sidebar",
+  "label.sidenote-number",
+  "input.margin-toggle",
+  "span.sidenote"
 ];
 const OPENAI_KEEP_READING_PATTERN = /^keep reading$/i;
 const OPENAI_VIEW_ALL_PATTERN = /^view all$/i;

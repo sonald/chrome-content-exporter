@@ -7,12 +7,15 @@ interface AdapterConfig {
   siteName: string;
   layoutHint?: LayoutHint;
   publishedTimeResolver?: (doc: Document, contentElement: Element) => string | undefined;
+  railSelectors?: string[];
+  railPatterns?: RegExp[];
 }
 
 interface SelectorResult {
   element: Element;
   score: number;
   layoutHint?: LayoutHint;
+  warnings?: string[];
 }
 
 export interface AdapterResult {
@@ -23,6 +26,11 @@ export interface AdapterResult {
   layoutHint?: LayoutHint;
   publishedTime?: string;
   warnings: string[];
+}
+
+interface RailPruneRule {
+  selectors: string[];
+  patterns: RegExp[];
 }
 
 const ADAPTERS: AdapterConfig[] = [
@@ -100,6 +108,22 @@ const LEADING_UTILITY_PATTERNS = [
   /^open in colab$/i
 ];
 const NOISE_CLASS_PATTERN = /(comment|discussion|reply|recommend|related|share|reaction|engagement)/i;
+const HASH_LINK_THRESHOLD = 0.8;
+const DEFAULT_RAIL_PRUNE_RULE: RailPruneRule = {
+  selectors: [
+    "nav[aria-label*='table of contents' i]",
+    "[role='doc-toc']",
+    "#TOC",
+    ".left-toc",
+    ".column-margin",
+    ".margin-sidebar",
+    "#quarto-margin-sidebar",
+    "label.sidenote-number",
+    "input.margin-toggle",
+    "span.sidenote"
+  ],
+  patterns: [/(^|[-_])(toc|sidenote|margin|sidebar|annotation)([-_]|$)/i]
+};
 
 function normalizedText(node: ParentNode | null | undefined): string {
   return normalizeVisibleText(node?.textContent ?? "").replace(/\s+/g, " ").trim();
@@ -256,8 +280,119 @@ function trailingBoundaryLabel(element: Element): string | null {
   return null;
 }
 
-function trimDominantContentElement(element: Element): Element {
+function getAttributeTokens(element: Element): string[] {
+  const className = element.getAttribute("class") ?? "";
+  const id = element.getAttribute("id") ?? "";
+  return [className, id].filter(Boolean);
+}
+
+function matchesRailPattern(element: Element, patterns: RegExp[]): boolean {
+  return getAttributeTokens(element).some((value) => patterns.some((pattern) => pattern.test(value)));
+}
+
+function hasSubstantialDescendants(element: Element): boolean {
+  return element.querySelector("p, figure, figcaption, table, pre, blockquote, ul, ol, section, article") !== null;
+}
+
+function isSamePageHashLink(link: HTMLAnchorElement): boolean {
+  const href = link.getAttribute("href")?.trim() ?? "";
+  return href.startsWith("#") && href.length > 1;
+}
+
+function isLikelyHashNav(element: Element): boolean {
+  const links = Array.from(element.querySelectorAll<HTMLAnchorElement>("a[href]"));
+  if (links.length < 3) {
+    return false;
+  }
+
+  const samePageHashLinks = links.filter((link) => isSamePageHashLink(link)).length;
+  const textLength = normalizedText(element).length;
+  const paragraphCount = element.querySelectorAll("p").length;
+
+  return samePageHashLinks / links.length >= HASH_LINK_THRESHOLD &&
+    paragraphCount === 0 &&
+    textLength <= 1200 &&
+    !hasSubstantialDescendants(element);
+}
+
+function isLikelyPatternRail(element: Element, patterns: RegExp[]): boolean {
+  if (!matchesRailPattern(element, patterns) || element.closest("pre, code")) {
+    return false;
+  }
+
+  const tagName = element.tagName.toLowerCase();
+  if (["nav", "aside", "label", "input"].includes(tagName)) {
+    return true;
+  }
+
+  if (isLikelyHashNav(element)) {
+    return true;
+  }
+
+  const links = element.querySelectorAll("a[href]").length;
+  const textLength = normalizedText(element).length;
+
+  return !hasSubstantialDescendants(element) && (links > 0 || textLength <= 400);
+}
+
+function removeNodes(root: Element, selector: string): number {
+  const nodes = Array.from(root.querySelectorAll(selector));
+  nodes.forEach((node) => node.remove());
+  return nodes.length;
+}
+
+function prunePeripheralRails(
+  root: Element,
+  rule: RailPruneRule = DEFAULT_RAIL_PRUNE_RULE
+): { removedCount: number } {
+  let removedCount = 0;
+  const selectors = toUnique([...DEFAULT_RAIL_PRUNE_RULE.selectors, ...rule.selectors], (selector) => selector);
+  const patterns = [...DEFAULT_RAIL_PRUNE_RULE.patterns, ...rule.patterns];
+
+  for (const selector of selectors) {
+    removedCount += removeNodes(root, selector);
+  }
+
+  const patternMatches = Array.from(root.querySelectorAll("*")).filter((element) => isLikelyPatternRail(element, patterns));
+  for (const element of patternMatches) {
+    if (!element.isConnected) {
+      continue;
+    }
+    element.remove();
+    removedCount += 1;
+  }
+
+  const hashNavs = Array.from(root.querySelectorAll("nav")).filter((element) => isLikelyHashNav(element));
+  for (const nav of hashNavs) {
+    if (!nav.isConnected) {
+      continue;
+    }
+    nav.remove();
+    removedCount += 1;
+  }
+
+  const emptyContainers = Array.from(root.querySelectorAll(".column-container, .page-columns, .page-full"));
+  for (const element of emptyContainers) {
+    if (!element.isConnected) {
+      continue;
+    }
+
+    if (normalizedText(element).length > 0 || element.querySelector("img, figure, table, pre, blockquote")) {
+      continue;
+    }
+
+    element.remove();
+  }
+
+  return { removedCount };
+}
+
+function trimDominantContentElement(
+  element: Element,
+  rule: RailPruneRule = DEFAULT_RAIL_PRUNE_RULE
+): { element: Element; warnings: string[] } {
   const clone = element.cloneNode(true) as Element;
+  const warnings: string[] = [];
   const children = Array.from(clone.children);
 
   for (const child of children) {
@@ -279,7 +414,12 @@ function trimDominantContentElement(element: Element): Element {
     trimmedChildren.slice(trailingBoundaryIndex).forEach((child) => child.remove());
   }
 
-  return clone;
+  const { removedCount } = prunePeripheralRails(clone, rule);
+  if (removedCount > 0) {
+    warnings.push(`已移除目录/边栏节点 ${removedCount} 个。`);
+  }
+
+  return { element: clone, warnings };
 }
 
 function findBestGenericCandidate(doc: Document): SelectorResult | null {
@@ -308,7 +448,8 @@ function findBestGenericCandidate(doc: Document): SelectorResult | null {
 
   const scored = candidates
     .map((candidate) => {
-      const trimmed = trimDominantContentElement(candidate.element);
+      const trimmedResult = trimDominantContentElement(candidate.element);
+      const trimmed = trimmedResult.element;
       const trimmedTextLength = normalizedText(trimmed).length;
       const main = doc.querySelector("main");
       const mainTextLength = Math.max(trimmedTextLength, normalizedText(main).length);
@@ -334,7 +475,8 @@ function findBestGenericCandidate(doc: Document): SelectorResult | null {
       return {
         element: isDominant || didTrim ? trimmed : candidate.element,
         score,
-        layoutHint: isDominant ? "site-generic-dominant" : undefined
+        layoutHint: isDominant ? "site-generic-dominant" : undefined,
+        warnings: trimmedResult.warnings
       };
     })
     .sort((left, right) => right.score - left.score);
@@ -405,6 +547,6 @@ export function extractWithSiteAdapters(doc: Document, url: string): AdapterResu
     byline: findByline(doc),
     siteName: parsedUrl.hostname,
     layoutHint: genericMatched.layoutHint,
-    warnings
+    warnings: [...warnings, ...(genericMatched.warnings ?? [])]
   };
 }

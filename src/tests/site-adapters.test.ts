@@ -110,6 +110,99 @@ describe("site adapters", () => {
     expect(result?.contentElement.textContent).not.toContain("Community");
   });
 
+  it("prunes quarto toc and margin citations from generic article layouts", () => {
+    document.body.innerHTML = `
+      <main class="content page-columns" id="quarto-document-content">
+        <header>
+          <h1>How LLMs Scaled from 512 to 2M Context</h1>
+        </header>
+        <nav id="TOC" role="doc-toc">
+          <h2>Contents</h2>
+          <ul>
+            <li><a href="#introduction">Introduction</a></li>
+            <li><a href="#rope">RoPE</a></li>
+          </ul>
+        </nav>
+        <section id="introduction" class="level2 page-columns">
+          <h2>Introduction</h2>
+          <p>${"This introduction explains why long-context language models matter. ".repeat(8)}</p>
+          <div class="no-row-height column-margin column-container">
+            <div class="csl-entry">Vaswani et al. 2017. Attention Is All You Need.</div>
+          </div>
+          <p>${"A second paragraph keeps the main content clearly above the extraction threshold. ".repeat(8)}</p>
+        </section>
+      </main>
+    `;
+
+    const result = extractWithSiteAdapters(document, "https://example.com/posts/rope-context-extension");
+    expect(result).not.toBeNull();
+    expect(result?.siteName).toBe("example.com");
+    expect(result?.contentElement.textContent).toContain("How LLMs Scaled from 512 to 2M Context");
+    expect(result?.contentElement.textContent).toContain("This introduction explains why long-context language models matter.");
+    expect(result?.contentElement.textContent).not.toContain("Contents");
+    expect(result?.contentElement.textContent).not.toContain("Vaswani et al. 2017");
+    expect(result?.warnings.join(" ")).toContain("已移除目录/边栏节点");
+  });
+
+  it("prunes thinking machines toc and inline sidenotes from article bodies", () => {
+    document.body.innerHTML = `
+      <article class="content">
+        <h1>On-Policy Distillation</h1>
+        <nav id="left-toc" class="left-toc" aria-label="Table of contents">
+          <ul class="toc-list">
+            <li><a href="#introduction">Introduction</a></li>
+            <li><a href="#implementation">Implementation</a></li>
+          </ul>
+        </nav>
+        <p id="introduction">
+          ${"Distillation combines dense supervision with strong student performance. ".repeat(8)}
+          <label for="sn1" class="sidenote-number"></label>
+          <input type="checkbox" id="sn1" class="margin-toggle" />
+          <span class="sidenote">A side note that should not be exported with the main text.</span>
+        </p>
+        <p>${"Another paragraph ensures the article remains long enough after rail pruning. ".repeat(8)}</p>
+      </article>
+    `;
+
+    const result = extractWithSiteAdapters(document, "https://thinkingmachines.ai/blog/on-policy-distillation/");
+    expect(result).not.toBeNull();
+    expect(result?.siteName).toBe("thinkingmachines.ai");
+    expect(result?.contentElement.tagName.toLowerCase()).toBe("article");
+    expect(result?.contentElement.textContent).toContain("On-Policy Distillation");
+    expect(result?.contentElement.textContent).toContain("Distillation combines dense supervision");
+    expect(result?.contentElement.textContent).not.toContain("Implementation");
+    expect(result?.contentElement.textContent).not.toContain("A side note that should not be exported");
+    expect(result?.warnings.join(" ")).toContain("已移除目录/边栏节点");
+  });
+
+  it("keeps figures tables and code blocks in wide layouts without side rails", () => {
+    document.body.innerHTML = `
+      <article class="page-columns">
+        <h1>Wide Layout Without Sidebars</h1>
+        <p>${"This article uses a wide layout but all of these blocks are part of the main content. ".repeat(8)}</p>
+        <figure>
+          <img src="https://example.com/chart.png" alt="chart" />
+          <figcaption>Important figure caption</figcaption>
+        </figure>
+        <pre><code>print("keep this code block")</code></pre>
+        <table>
+          <tbody>
+            <tr><td>Retain</td><td>Table</td></tr>
+          </tbody>
+        </table>
+        <p>${"The closing paragraph confirms the document should survive generic extraction untouched. ".repeat(8)}</p>
+      </article>
+    `;
+
+    const result = extractWithSiteAdapters(document, "https://example.com/posts/wide-layout");
+    expect(result).not.toBeNull();
+    expect(result?.siteName).toBe("example.com");
+    expect(result?.contentElement.querySelector("figure figcaption")?.textContent).toContain("Important figure caption");
+    expect(result?.contentElement.querySelector("pre code")?.textContent).toContain("keep this code block");
+    expect(result?.contentElement.querySelector("table td")?.textContent).toContain("Retain");
+    expect(result?.contentElement.textContent).toContain("The closing paragraph confirms");
+  });
+
   it("matches openai index article container", () => {
     document.body.innerHTML = `
       <main id="main">
