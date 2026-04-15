@@ -8,6 +8,40 @@ export interface ExportAppearanceSettings {
   printMarginMm: number;
 }
 
+export interface CustomRemovalRuleScope {
+  hostname: string;
+  pathnamePrefix: string;
+}
+
+export interface CustomRemovalRuleMatchContext {
+  url: string;
+  hostname: string;
+  pathname: string;
+}
+
+export interface CustomRemovalRuleDraft {
+  scope: CustomRemovalRuleScope;
+  selector: string;
+  sourceUrlSample: string;
+  label?: string;
+  detectedText?: string;
+}
+
+export interface CustomRemovalRule extends CustomRemovalRuleDraft {
+  id: string;
+  createdAt: number;
+}
+
+export interface RepairSessionState {
+  selectedCount: number;
+  persistableCount: number;
+}
+
+export interface ExtractionRulePayload {
+  temporarySelectors?: string[];
+  persistRules?: CustomRemovalRuleDraft[];
+}
+
 export interface ExtractedArticle {
   sessionId: string;
   sourceUrl: string;
@@ -27,9 +61,20 @@ export interface ExtractedArticle {
 }
 
 export interface RuntimeMessage {
-  type: "EXTRACT_ACTIVE_TAB" | "GET_SESSION_ARTICLE" | "DELETE_SESSION_ARTICLE";
+  type:
+    | "EXTRACT_ACTIVE_TAB"
+    | "EXTRACT_ACTIVE_TAB_WITH_RULES"
+    | "GET_SESSION_ARTICLE"
+    | "DELETE_SESSION_ARTICLE"
+    | "ENTER_REPAIR_MODE"
+    | "EXIT_REPAIR_MODE"
+    | "LIST_CUSTOM_RULES"
+    | "DELETE_CUSTOM_RULE";
   payload?: {
     sessionId?: string;
+    ruleId?: string;
+    temporarySelectors?: string[];
+    persistRules?: CustomRemovalRuleDraft[];
   };
 }
 
@@ -68,8 +113,14 @@ export interface ExtractActiveTabData {
   warning?: string;
 }
 
+export interface CustomRemovalRulesData {
+  rules: CustomRemovalRule[];
+}
+
 export interface SessionArticleData {
   article: ExtractedArticle;
 }
 
 export const CONTENT_EXTRACT_MESSAGE = "__EXTRACT_MAIN_CONTENT__";
+export const CONTENT_EXTRACT_BRIDGE_READY_MESSAGE = "__CONTENT_EXTRACT_BRIDGE_READY__";
+export const CONTENT_REPAIR_MODE_MESSAGE = "__CONTENT_REPAIR_MODE__";

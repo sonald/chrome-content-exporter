@@ -71,10 +71,12 @@ function getInlineSemanticWrappers(element: Element): Array<"strong" | "em"> {
   const computed = getComputedStyle(element);
   const parentComputed = element.parentElement ? getComputedStyle(element.parentElement) : null;
   const tag = element.tagName.toLowerCase();
+  const className = element.getAttribute("class") ?? "";
 
   const currentWeight = computed.fontWeight ?? "";
   const parentWeight = parentComputed?.fontWeight ?? "";
-  if (tag !== "strong" && tag !== "b" && isBoldFontWeight(currentWeight) && !isBoldFontWeight(parentWeight)) {
+  const hasBoldClassHint = /(^|[\s_-])(translation-emphasis|font-bold|fw-bold|semibold|bold)([\s_-]|$)/i.test(className);
+  if (tag !== "strong" && tag !== "b" && ((isBoldFontWeight(currentWeight) && !isBoldFontWeight(parentWeight)) || hasBoldClassHint)) {
     wrappers.push("strong");
   }
 
@@ -147,7 +149,8 @@ function extractInlineRichContent(node: Element, baseUrl: string): { text: strin
     return { text: "" };
   }
 
-  const html = Array.from(node.childNodes).map((child) => serializeInlineNode(child, baseUrl)).join("").trim();
+  const serializedChildren = Array.from(node.childNodes).map((child) => serializeInlineNode(child, baseUrl)).join("").trim();
+  const html = wrapInlineSemanticHtml(serializedChildren, node);
   if (!html || !/<[a-z][^>]*>/i.test(html)) {
     return { text };
   }

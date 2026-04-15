@@ -1,8 +1,19 @@
-import type { ExportAppearanceSettings, ExtractedArticle } from "./types";
+import {
+  dedupeRemovalRuleDrafts,
+  listRemovalSelectorsForUrl,
+  normalizeRemovalRule
+} from "./custom-removal-rules";
+import type {
+  CustomRemovalRule,
+  CustomRemovalRuleDraft,
+  ExportAppearanceSettings,
+  ExtractedArticle
+} from "./types";
 
 const KEY_PREFIX = "article:";
 const READER_TAB_KEY_PREFIX = "reader-tab:";
 const SETTINGS_KEY = "exportAppearanceSettings";
+const CUSTOM_REMOVAL_RULES_KEY = "customRemovalRules";
 const MAX_SESSION_ARTICLES = 8;
 const SESSION_ARTICLE_TTL_MS = 6 * 60 * 60 * 1000;
 export const DEFAULT_EXPORT_APPEARANCE_SETTINGS: ExportAppearanceSettings = {
@@ -157,4 +168,86 @@ export async function saveExportAppearanceSettings(settings: Partial<ExportAppea
     [SETTINGS_KEY]: normalized
   });
   return normalized;
+}
+
+function isCustomRemovalRule(value: unknown): value is CustomRemovalRule {
+  if (!value || typeof value !== "object") {
+    return false;
+  }
+
+  const candidate = value as Partial<CustomRemovalRule>;
+  return (
+    typeof candidate.id === "string" &&
+    typeof candidate.createdAt === "number" &&
+    typeof candidate.selector === "string" &&
+    typeof candidate.sourceUrlSample === "string" &&
+    !!candidate.scope &&
+    typeof candidate.scope.hostname === "string" &&
+    typeof candidate.scope.pathnamePrefix === "string"
+  );
+}
+
+function makeCustomRuleId(): string {
+  if (globalThis.crypto?.randomUUID) {
+    return globalThis.crypto.randomUUID();
+  }
+
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export async function listCustomRemovalRules(): Promise<CustomRemovalRule[]> {
+  const data = await settingsArea().get(CUSTOM_REMOVAL_RULES_KEY);
+  const rawRules = Array.isArray(data[CUSTOM_REMOVAL_RULES_KEY]) ? data[CUSTOM_REMOVAL_RULES_KEY] : [];
+
+  return rawRules
+    .filter(isCustomRemovalRule)
+    .map((rule) => normalizeRemovalRule(rule))
+    .sort((left, right) => right.createdAt - left.createdAt);
+}
+
+export async function saveCustomRemovalRules(drafts: CustomRemovalRuleDraft[]): Promise<CustomRemovalRule[]> {
+  const normalizedDrafts = dedupeRemovalRuleDrafts(drafts);
+  if (normalizedDrafts.length === 0) {
+    return listCustomRemovalRules();
+  }
+
+  const existingRules = await listCustomRemovalRules();
+  const existingKeys = new Set(
+    existingRules.map((rule) => `${rule.scope.hostname}|${rule.scope.pathnamePrefix}|${rule.selector}`)
+  );
+  const rulesToAppend: CustomRemovalRule[] = [];
+
+  for (const draft of normalizedDrafts) {
+    const key = `${draft.scope.hostname}|${draft.scope.pathnamePrefix}|${draft.selector}`;
+    if (existingKeys.has(key)) {
+      continue;
+    }
+
+    existingKeys.add(key);
+    rulesToAppend.push({
+      ...draft,
+      id: makeCustomRuleId(),
+      createdAt: Date.now()
+    });
+  }
+
+  const nextRules = [...existingRules, ...rulesToAppend].sort((left, right) => right.createdAt - left.createdAt);
+  await settingsArea().set({
+    [CUSTOM_REMOVAL_RULES_KEY]: nextRules
+  });
+  return nextRules;
+}
+
+export async function deleteCustomRemovalRule(ruleId: string): Promise<CustomRemovalRule[]> {
+  const rules = await listCustomRemovalRules();
+  const nextRules = rules.filter((rule) => rule.id !== ruleId);
+  await settingsArea().set({
+    [CUSTOM_REMOVAL_RULES_KEY]: nextRules
+  });
+  return nextRules;
+}
+
+export async function getCustomRemovalSelectorsForUrl(url: string): Promise<string[]> {
+  const rules = await listCustomRemovalRules();
+  return listRemovalSelectorsForUrl(rules, url);
 }

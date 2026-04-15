@@ -1,9 +1,13 @@
 import {
+  CONTENT_EXTRACT_BRIDGE_READY_MESSAGE,
   CONTENT_EXTRACT_MESSAGE,
+  CONTENT_REPAIR_MODE_MESSAGE,
+  type ExtractionRulePayload,
   type ExtractActiveTabData,
   type RuntimeResponse
 } from "../shared/types";
-import extractPipelineRuntimeScript from "./extract-pipeline-runtime?script";
+import { sendRuntimeMessage } from "../shared/message-bus";
+import { enterRepairMode, exitRepairMode } from "./repair-overlay";
 
 const TEST_HOOK_QUERY_PARAM = "__ce_test_hook";
 const TEST_TRIGGER_MESSAGE = "CONTENT_EXPORTER_TEST_TRIGGER";
@@ -21,13 +25,11 @@ type ContentExporterWindow = Window & {
 
 let extractPipelineModulePromise: Promise<typeof import("./extract-pipeline").extractMainFromDocumentWithRetry> | undefined;
 
-async function extractMainFromDocumentWithRetry(documentNode: Document, url: string) {
+async function extractMainFromDocumentWithRetry(documentNode: Document, url: string, options: ExtractionRulePayload = {}) {
   extractPipelineModulePromise ??= (async () => {
     if (!window[EXTRACT_PIPELINE_RUNTIME_KEY]) {
-      await import(
-        /* @vite-ignore */
-        chrome.runtime.getURL(extractPipelineRuntimeScript)
-      );
+      const runtimeModule = await import("./extract-pipeline-runtime");
+      runtimeModule.onExecute();
     }
 
     const runtime = window[EXTRACT_PIPELINE_RUNTIME_KEY];
@@ -36,10 +38,13 @@ async function extractMainFromDocumentWithRetry(documentNode: Document, url: str
     }
 
     return runtime;
-  })();
+  })().catch((error) => {
+    extractPipelineModulePromise = undefined;
+    throw error;
+  });
 
   const runtime = await extractPipelineModulePromise;
-  return runtime(documentNode, url);
+  return runtime(documentNode, url, options);
 }
 
 function isTestHookEnabled(url: string): boolean {
@@ -136,11 +141,44 @@ export function bindContentExtractBridge(): void {
       }
 
       const payload = message as { type?: string };
+      if (payload.type === CONTENT_EXTRACT_BRIDGE_READY_MESSAGE) {
+        sendResponse({ ok: true } satisfies RuntimeResponse);
+        return;
+      }
+
+      if (payload.type === CONTENT_REPAIR_MODE_MESSAGE) {
+        const action = (message as { payload?: { action?: string } }).payload?.action;
+        if (action === "enter") {
+          enterRepairMode({
+            onComplete: async (rulePayload) => {
+              const response = await sendRuntimeMessage<RuntimeResponse<ExtractActiveTabData>>({
+                type: "EXTRACT_ACTIVE_TAB_WITH_RULES",
+                payload: {
+                  temporarySelectors: rulePayload.temporarySelectors,
+                  persistRules: rulePayload.persistRules
+                }
+              });
+
+              if (!response.ok) {
+                throw new Error(response.error ?? "修正提取失败。");
+              }
+            }
+          });
+          sendResponse({ ok: true } satisfies RuntimeResponse);
+          return;
+        }
+
+        exitRepairMode();
+        sendResponse({ ok: true } satisfies RuntimeResponse);
+        return;
+      }
+
       if (payload.type !== CONTENT_EXTRACT_MESSAGE) {
         return;
       }
 
-      void extractMainFromDocumentWithRetry(document, location.href)
+      const extractionPayload = (message as { payload?: ExtractionRulePayload }).payload ?? {};
+      void extractMainFromDocumentWithRetry(document, location.href, extractionPayload)
         .then((response) => sendResponse(response))
         .catch((error: unknown) => {
           const messageText = error instanceof Error ? error.message : String(error);

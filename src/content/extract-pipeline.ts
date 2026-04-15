@@ -1,4 +1,4 @@
-import type { RawExtractedArticle, RuntimeResponse } from "../shared/types";
+import type { ExtractionRulePayload, RawExtractedArticle, RuntimeResponse } from "../shared/types";
 import { cleanAndNormalizeHtml } from "./clean-html";
 import type { ExtractorArtifact, ExtractionContext, SiteExtractor } from "./extractor-contracts";
 import { SiteExtractorRegistry } from "./extractor-registry";
@@ -8,6 +8,23 @@ import { mediumSiteExtractor } from "./medium-site-extractor";
 import { xSiteExtractor } from "./x-site-extractor";
 
 const registry = new SiteExtractorRegistry([xSiteExtractor, mediumSiteExtractor, genericSiteExtractor]);
+
+function cloneDocumentForExtraction(doc: Document, selectors: string[]): Document {
+  const clone = doc.cloneNode(true) as Document;
+  if (selectors.length === 0) {
+    return clone;
+  }
+
+  for (const selector of selectors) {
+    try {
+      clone.querySelectorAll(selector).forEach((node) => node.remove());
+    } catch {
+      // Ignore malformed selectors so one unstable temporary rule does not break extraction.
+    }
+  }
+
+  return clone;
+}
 
 function fallbackWarningFor(extractorId: string): string | null {
   if (extractorId === "medium") {
@@ -88,7 +105,17 @@ function executeExtractorWithFallbacks(
 }
 
 export function extractMainFromDocument(doc: Document, url: string): RuntimeResponse<RawExtractedArticle> {
-  const context: ExtractionContext = { doc, url };
+  return extractMainFromDocumentWithRules(doc, url);
+}
+
+export function extractMainFromDocumentWithRules(
+  doc: Document,
+  url: string,
+  options: ExtractionRulePayload = {}
+): RuntimeResponse<RawExtractedArticle> {
+  const removalSelectors = [...(options.temporarySelectors ?? [])];
+  const preparedDoc = cloneDocumentForExtraction(doc, removalSelectors);
+  const context: ExtractionContext = { doc: preparedDoc, url };
   const extractor = registry.resolve(context);
   if (!extractor) {
     return {
@@ -102,9 +129,12 @@ export function extractMainFromDocument(doc: Document, url: string): RuntimeResp
 
 export async function extractMainFromDocumentWithRetry(
   doc: Document,
-  url: string
+  url: string,
+  options: ExtractionRulePayload = {}
 ): Promise<RuntimeResponse<RawExtractedArticle>> {
-  const context: ExtractionContext = { doc, url };
+  const removalSelectors = [...(options.temporarySelectors ?? [])];
+  const preparedDoc = cloneDocumentForExtraction(doc, removalSelectors);
+  const context: ExtractionContext = { doc: preparedDoc, url };
   const extractor = registry.resolve(context);
   if (!extractor) {
     return {

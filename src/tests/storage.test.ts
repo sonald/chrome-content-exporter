@@ -2,11 +2,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_EXPORT_APPEARANCE_SETTINGS,
   SESSION_ARTICLE_CACHE_POLICY,
+  deleteCustomRemovalRule,
   deleteArticle,
+  getCustomRemovalSelectorsForUrl,
   getExportAppearanceSettings,
   getArticle,
+  listCustomRemovalRules,
   pruneStoredArticles,
   saveArticle,
+  saveCustomRemovalRules,
   saveExportAppearanceSettings
 } from "../shared/storage";
 import type { ExtractedArticle } from "../shared/types";
@@ -72,6 +76,52 @@ describe("storage settings", () => {
     });
 
     await expect(getExportAppearanceSettings()).resolves.toEqual(saved);
+  });
+
+  it("persists and matches custom removal rules by site path scope", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(1_700_000_000_000);
+
+    await saveCustomRemovalRules([
+      {
+        scope: { hostname: "Example.com", pathnamePrefix: "/blog/ai-post" },
+        selector: "aside.related",
+        sourceUrlSample: "https://example.com/blog/ai-post",
+        detectedText: "相关推荐"
+      },
+      {
+        scope: { hostname: "example.com", pathnamePrefix: "/blog/ai-post" },
+        selector: "aside.related",
+        sourceUrlSample: "https://example.com/blog/ai-post"
+      },
+      {
+        scope: { hostname: "example.com", pathnamePrefix: "/" },
+        selector: "nav.toc",
+        sourceUrlSample: "https://example.com/docs/intro"
+      }
+    ]);
+
+    const rules = await listCustomRemovalRules();
+    expect(rules).toHaveLength(2);
+    expect(rules[0]?.selector).toBe("aside.related");
+    await expect(getCustomRemovalSelectorsForUrl("https://example.com/blog/ai-post/part-2")).resolves.toEqual([
+      "aside.related",
+      "nav.toc"
+    ]);
+    await expect(getCustomRemovalSelectorsForUrl("https://example.com/other-page")).resolves.toEqual(["nav.toc"]);
+  });
+
+  it("deletes a custom removal rule explicitly", async () => {
+    const saved = await saveCustomRemovalRules([
+      {
+        scope: { hostname: "example.com", pathnamePrefix: "/blog" },
+        selector: "nav.toc",
+        sourceUrlSample: "https://example.com/blog/post"
+      }
+    ]);
+
+    expect(saved).toHaveLength(1);
+    const remaining = await deleteCustomRemovalRule(saved[0]?.id ?? "");
+    expect(remaining).toHaveLength(0);
   });
 
   it("deletes a session article explicitly", async () => {

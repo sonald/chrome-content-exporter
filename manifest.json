@@ -18,7 +18,7 @@
       "description": "提取当前页面正文并打开阅读页"
     }
   },
-  "options_page": "src/reader/reader.html",
+  "options_page": "src/options/options.html",
   "background": {
     "service_worker": "src/background/service-worker.ts",
     "type": "module"

@@ -16,12 +16,33 @@ describe("message bus", () => {
         payload: { sessionId: "abc" }
       })
     ).toBe(true);
+    expect(
+      isRuntimeMessage({
+        type: "EXTRACT_ACTIVE_TAB_WITH_RULES",
+        payload: {
+          temporarySelectors: ['[data-content-exporter-repair-id="1"]'],
+          persistRules: []
+        }
+      })
+    ).toBe(true);
+    expect(
+      isRuntimeMessage({
+        type: "DELETE_CUSTOM_RULE",
+        payload: { ruleId: "rule-1" }
+      })
+    ).toBe(true);
 
     expect(isRuntimeMessage({ type: "UNKNOWN" })).toBe(false);
     expect(
       isRuntimeMessage({
         type: "GET_SESSION_ARTICLE",
         payload: { sessionId: 1 }
+      })
+    ).toBe(false);
+    expect(
+      isRuntimeMessage({
+        type: "DELETE_CUSTOM_RULE",
+        payload: { ruleId: 1 }
       })
     ).toBe(false);
   });

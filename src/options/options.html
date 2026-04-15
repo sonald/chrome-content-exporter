@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>内容导出设置</title>
+    <link rel="stylesheet" href="./options.css" />
+  </head>
+  <body>
+    <main class="options-page">
+      <header class="page-header">
+        <div>
+          <p class="eyebrow">Content Exporter</p>
+          <h1>自定义去除规则</h1>
+          <p class="page-desc">这里展示通过“交互修正提取”自动保存下来的站点路径级规则。删除后，后续提取将不再自动去除此区域。</p>
+        </div>
+      </header>
+
+      <section>
+        <p id="status" class="status" role="status"></p>
+        <div id="empty-state" class="empty-state" hidden>还没有保存任何自定义规则。你可以先在页面里使用“交互修正提取”点选误识别区域。</div>
+        <div id="rule-list" class="rule-list"></div>
+      </section>
+    </main>
+
+    <script type="module" src="./options.ts"></script>
+  </body>
+</html>
