@@ -1325,6 +1325,7 @@ body {
   .article pre,
   .article.site-x-v2 .xv2-code-block,
   .article.site-medium .mdv1-code-block {
+    overflow: visible;
     break-inside: auto;
     page-break-inside: auto;
   }

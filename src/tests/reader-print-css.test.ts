@@ -109,4 +109,17 @@ describe("reader print CSS", () => {
       expect(codeBlockContainerPrintRule).toContain("page-break-inside: auto");
     }
   });
+
+  it("prevents printed code block wrappers from clipping wrapped content", () => {
+    const codeBlockWrapperSelectors = [
+      ".article.site-x-v2 .xv2-code-block",
+      ".article.site-medium .mdv1-code-block"
+    ];
+
+    for (const selector of codeBlockWrapperSelectors) {
+      const codeBlockWrapperPrintRule = extractRuleForSelector(printCss, selector);
+
+      expect(codeBlockWrapperPrintRule).toContain("overflow: visible");
+    }
+  });
 });
