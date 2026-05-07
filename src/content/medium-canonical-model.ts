@@ -63,9 +63,11 @@ export type MediumCanonicalBlock =
 export interface MediumCanonicalDoc {
   sourceUrl: string;
   title: string;
+  titleHtml?: string;
   titleTranslationHtml?: string;
   titleTranslationText?: string;
   subtitle?: string;
+  subtitleHtml?: string;
   subtitleTranslationHtml?: string;
   subtitleTranslationText?: string;
   siteName: "Medium";

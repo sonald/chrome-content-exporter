@@ -653,9 +653,11 @@ export const mediumSiteExtractor: SiteExtractor<MediumExtractionModel> = {
     const canonical: MediumCanonicalDoc = {
       sourceUrl: url,
       title,
+      titleHtml: titleRich?.html,
       titleTranslationText: titleRich?.translationText,
       titleTranslationHtml: titleRich?.translationHtml,
       subtitle: subtitleRich?.text || undefined,
+      subtitleHtml: subtitleRich?.html,
       subtitleTranslationText: subtitleRich?.translationText,
       subtitleTranslationHtml: subtitleRich?.translationHtml,
       siteName: "Medium",

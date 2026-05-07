@@ -703,6 +703,46 @@ describe("extract main", () => {
     expect(result.data?.contentHtml).toContain(">0.33<");
   });
 
+  it("preserves structured math in medium title and subtitle", () => {
+    document.title = "Post | Medium";
+    document.head.innerHTML = `
+      <meta name="author" content="Geronimo" />
+      <meta property="article:published_time" content="2025-06-15T06:44:34.154Z" />
+    `;
+    document.body.innerHTML = `
+      <article>
+        <h1>
+          Optimizing
+          <span class="katex">
+            <span class="katex-mathml">
+              <math><semantics><mrow><msup><mi>x</mi><mn>2</mn></msup></mrow><annotation encoding="application/x-tex">x^2</annotation></semantics></math>
+            </span>
+            <span class="katex-html" aria-hidden="true">x2x^2</span>
+          </span>
+        </h1>
+        <h2>
+          With
+          <span class="MathJax" data-mathml="&lt;math display=&quot;block&quot;&gt;&lt;mrow&gt;&lt;mi&gt;y&lt;/mi&gt;&lt;mo&gt;=&lt;/mo&gt;&lt;mn&gt;1&lt;/mn&gt;&lt;/mrow&gt;&lt;/math&gt;">
+            <span aria-hidden="true">y=1y=1</span>
+          </span>
+        </h2>
+        <p>${"A".repeat(160)}</p>
+      </article>
+    `;
+
+    const result = extractMainFromDocument(document, "https://medium.com/@geronimo7/post");
+    expect(result.ok).toBe(true);
+    const contentHtml = result.data?.contentHtml ?? "";
+    expect(contentHtml).toContain("mdv1-title");
+    expect(contentHtml).toContain("mdv1-subtitle");
+    expect(contentHtml).toContain("ce-math-inline");
+    expect(contentHtml).toContain("ce-math-display");
+    expect(contentHtml).toContain("<math");
+    expect(stripMathSourceAttrs(contentHtml)).not.toContain("x^2");
+    expect(contentHtml).not.toContain("katex-html");
+    expect(contentHtml).not.toContain("aria-hidden");
+  });
+
   it("serializes medium katex inline math once without visual or annotation duplicates", () => {
     document.title = "Math Post | Medium";
     document.head.innerHTML = `<meta name="author" content="Ada" />`;

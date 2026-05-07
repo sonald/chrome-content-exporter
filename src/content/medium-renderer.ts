@@ -118,7 +118,7 @@ export function renderMediumCanonicalDoc(doc: MediumCanonicalDoc): string {
   const meta = [author, doc.author.readingTime, doc.author.publishedTime ? `<time datetime="${escapeAttr(doc.author.publishedTime)}">${escapeHtml(doc.author.publishedTime)}</time>` : ""]
     .filter(Boolean)
     .join("<span class=\"mdv1-meta-dot\">·</span>");
-  const subtitle = doc.subtitle ? `<p class="mdv1-subtitle">${renderInlineText(doc.subtitle)}</p>` : "";
+  const subtitle = doc.subtitle ? `<p class="mdv1-subtitle">${renderTextOrHtml(doc.subtitle, doc.subtitleHtml)}</p>` : "";
   const subtitleTranslation = renderTranslation(
     { kind: "subtitle" },
     doc.subtitleTranslationText,
@@ -131,7 +131,7 @@ export function renderMediumCanonicalDoc(doc: MediumCanonicalDoc): string {
     <article class="mdv1-root">
       <header class="mdv1-header">
         <div class="mdv1-kicker">Medium</div>
-        <h1 class="mdv1-title">${renderInlineText(doc.title)}</h1>
+        <h1 class="mdv1-title">${renderTextOrHtml(doc.title, doc.titleHtml)}</h1>
         ${titleTranslation}
         ${subtitle}
         ${subtitleTranslation}
