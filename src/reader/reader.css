@@ -1329,7 +1329,6 @@ body {
     page-break-inside: auto;
   }
 
-  .article.site-medium .mdv1-code-block,
   .article.site-medium .mdv1-link-card {
     break-inside: avoid;
   }
