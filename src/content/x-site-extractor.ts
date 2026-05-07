@@ -10,6 +10,7 @@ import {
   toUnique
 } from "./extract-helpers";
 import type { ExtractionContext, ExtractorArtifact, SiteExtractor } from "./extractor-contracts";
+import { serializeMathNode, textContentWithoutMathDuplicates } from "./math-serialization";
 import { mergeTranslationPair, pairAdjacentTranslations, type TranslationPairCandidate } from "./translation-pairing";
 import type { XCanonicalBlock, XCanonicalDoc, XMediaItem } from "./x-canonical-model";
 import { renderXCanonicalDoc } from "./x-renderer";
@@ -18,6 +19,8 @@ const X_EXTRACTION_FAILURE_MESSAGE = "该 X 页面当前无法稳定提取正文
 const X_CONTENT_MEDIA_PATTERN = /pbs\.twimg\.com\/(media|ext_tw_video_thumb|amplify_video_thumb)/i;
 const X_NON_CONTENT_IMAGE_PATTERN = /pbs\.twimg\.com\/(profile_images|profile_banners)|abs\.twimg\.com\/emoji|twimg\.com\/emoji\/v2\/svg/i;
 const X_DATE_LINK_PATTERN = /^(?:(?:\d{4}年)?\d{1,2}月\d{1,2}日|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\s+\d{1,2},\s+\d{4})$/i;
+const X_BARE_TEX_MARKER_PATTERN =
+  /\\(?:frac|sum|prod|int|nabla|partial|mathbb|mathbf|mathrm|text|left|right|log|pi|theta|hat|tilde|cdot|mid|sim|leq|geq|infty|bigl|bigr)\b|[_^]\{/g;
 const X_ALLOWED_INLINE_TAGS = new Set(["strong", "em", "b", "i", "u", "s", "sub", "sup", "code", "a", "br"]);
 const X_MAX_EMBED_POSTS = 8;
 const X_CODE_LANGUAGE_TOKENS = new Set([
@@ -305,7 +308,36 @@ function wrapInlineSemanticHtml(html: string, element: Element): string {
   return wrappers.reduceRight((acc, tag) => `<${tag}>${acc}</${tag}>`, html);
 }
 
+function shouldAllowBareTexInXText(node: Text): boolean {
+  const text = normalizeVisibleText(node.textContent ?? "");
+  if (text.length < 24) {
+    return false;
+  }
+
+  const parentText = normalizeVisibleText(node.parentElement?.textContent ?? "");
+  if (parentText !== text) {
+    return false;
+  }
+
+  const blockText = normalizeVisibleText(node.parentElement?.closest("[data-block='true']")?.textContent ?? "");
+  if (blockText && blockText !== text) {
+    return false;
+  }
+
+  X_BARE_TEX_MARKER_PATTERN.lastIndex = 0;
+  const markerCount = Array.from(text.matchAll(X_BARE_TEX_MARKER_PATTERN)).length;
+  return markerCount >= 2 || (/\\nabla\b/.test(text) && /\\(?:mathbb|sum)\b/.test(text));
+}
+
 function serializeInlineNode(node: Node, baseUrl: string): string {
+  const mathHtml =
+    node.nodeType === Node.TEXT_NODE
+      ? serializeMathNode(node, { allowBareTex: shouldAllowBareTexInXText(node as Text) })
+      : serializeMathNode(node);
+  if (mathHtml) {
+    return mathHtml;
+  }
+
   if (node.nodeType === Node.TEXT_NODE) {
     return escapeHtml(node.textContent ?? "");
   }
@@ -342,7 +374,7 @@ function serializeInlineNode(node: Node, baseUrl: string): string {
 }
 
 function extractInlineRichContent(node: Element, baseUrl: string): { text: string; html?: string } {
-  const text = normalizeVisibleText(node.textContent ?? "");
+  const text = normalizeVisibleText(textContentWithoutMathDuplicates(node));
   if (!text) {
     return { text: "" };
   }

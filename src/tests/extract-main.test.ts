@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { extractMainFromDocument } from "../content/extract-pipeline";
 
+function stripMathSourceAttrs(html: string): string {
+  return html.replace(/\sdata-tex="[^"]*"/g, "");
+}
+
+function renderedXContentHtml(html: string): string {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  return doc.querySelector(".xv2-content")?.innerHTML ?? html;
+}
+
 describe("extract main", () => {
   it("uses x status v2 extraction with canonical template output", () => {
     document.title = "A User on X";
@@ -151,6 +160,111 @@ describe("extract main", () => {
     expect(result.data?.warnings.join(" ")).toContain("X 长文专用提取逻辑（v2）");
     expect(result.data?.imageUrls).toContain("https://pbs.twimg.com/media/HBs0kdEW0AA-pM0?format=jpg&name=900x900");
     expect(result.data?.imageUrls).toContain("https://pbs.twimg.com/media/QUOTE123?format=jpg&name=small");
+  });
+
+  it("renders x article formulas from bare tex without leaking duplicated source text", () => {
+    document.title = "X";
+    document.body.innerHTML = `
+      <main>
+        <div data-testid="twitterArticleReadView">
+          <div data-testid="User-Name"><span>Will</span><span>@willccbb</span></div>
+          <time datetime="2026-05-07T10:00:00.000Z"></time>
+          <div data-testid="twitter-article-title">On-Policy Distillation</div>
+          <div data-testid="twitterArticleRichTextView">
+            <div data-block="true" class="longform-unstyled">
+              <span data-text="true">token 反向 KL 散度进行评分：</span>
+            </div>
+            <div data-block="true" class="longform-unstyled">
+              <span data-text="true">\\nabla_\\theta J_{\\text{OPD}}(\\theta) = \\mathbb{E}_{x,\\hat{y} \\sim \\pi_\\theta(\\cdot \\mid x)} \\left[\\sum_t \\bigl(\\log \\pi_T(\\hat{y}_t \\mid \\hat{y}_{&lt;t}) - \\log \\pi_\\theta(\\hat{y}_t \\mid \\hat{y}_{&lt;t})\\bigr)\\nabla_\\theta\\log\\pi_\\theta(\\hat{y}_t \\mid \\hat{y}_{&lt;t})\\right]</span>
+            </div>
+            <div data-block="true" class="longform-unstyled">
+              <span data-text="true">The advantage at each token is how much the teacher prefers this token relative to the student. This paragraph is intentionally long enough to satisfy extraction minimums and should remain normal prose after the formula.</span>
+            </div>
+          </div>
+        </div>
+      </main>
+    `;
+
+    const result = extractMainFromDocument(document, "https://x.com/willccbb/article/2050038277454143918");
+
+    expect(result.ok).toBe(true);
+    expect(result.data?.extractorId).toBe("x-article-v2");
+    const contentBody = renderedXContentHtml(result.data?.contentHtml ?? "");
+    expect(contentBody).toContain("ce-math-display");
+    expect(contentBody).toContain("<math");
+    expect(stripMathSourceAttrs(contentBody)).not.toContain("\\nabla_\\theta");
+    expect(result.data?.textContent).toContain("nabla");
+    expect(result.data?.textContent.match(/J_\{\\text\{OPD\}\}/g)?.length ?? 0).toBeLessThanOrEqual(1);
+  });
+
+  it("does not render x article prose with casual tex-like tokens as display math", () => {
+    document.title = "X";
+    document.body.innerHTML = `
+      <main>
+        <div data-testid="twitterArticleReadView">
+          <div data-testid="User-Name"><span>Will</span><span>@willccbb</span></div>
+          <time datetime="2026-05-07T10:00:00.000Z"></time>
+          <div data-testid="twitter-article-title">Casual model notes</div>
+          <div data-testid="twitterArticleRichTextView">
+            <div data-block="true" class="longform-unstyled">
+              <span data-text="true">Use model_v2 in production and thanks @foo_bar for the idea. We mention \\theta casually but this is prose, not a formula.</span>
+            </div>
+            <div data-block="true" class="longform-unstyled">
+              <span data-text="true">This paragraph adds enough body text so the article extractor succeeds. It should remain normal article prose after extraction, with underscores, handles, and a casual theta command preserved as ordinary text.</span>
+            </div>
+          </div>
+        </div>
+      </main>
+    `;
+
+    const result = extractMainFromDocument(document, "https://x.com/willccbb/article/2050038277454143918");
+
+    expect(result.ok).toBe(true);
+    const contentBody = renderedXContentHtml(result.data?.contentHtml ?? "");
+    expect(contentBody).not.toContain("ce-math-display");
+    expect(contentBody).not.toContain("<math");
+    expect(contentBody).toContain("model_v2");
+    expect(contentBody).toContain("@foo_bar");
+    expect(contentBody).toContain("\\theta");
+  });
+
+  it("serializes x article katex math once instead of visual and annotation layers", () => {
+    document.title = "X";
+    document.body.innerHTML = `
+      <main>
+        <div data-testid="twitterArticleReadView">
+          <div data-testid="User-Name"><span>Will</span><span>@willccbb</span></div>
+          <time datetime="2026-05-07T10:00:00.000Z"></time>
+          <div data-testid="twitter-article-title">DRKL</div>
+          <div data-testid="twitterArticleRichTextView">
+            <div data-block="true" class="longform-unstyled">
+              <span data-text="true">
+                Target term
+                <span class="katex">
+                  <span class="katex-mathml">
+                    <math><semantics><mrow><msub><mi>T</mi><mi>RKL</mi></msub></mrow><annotation encoding="application/x-tex">T_{RKL}</annotation></semantics></math>
+                  </span>
+                  <span class="katex-html" aria-hidden="true">TRKLT_{RKL}TRKL</span>
+                </span>
+                is used in the decomposition.
+              </span>
+            </div>
+            <div data-block="true" class="longform-unstyled">
+              <span data-text="true">This paragraph adds enough body text so the article extractor succeeds without relying on media. The rendered math should appear only once in the reader HTML.</span>
+            </div>
+          </div>
+        </div>
+      </main>
+    `;
+
+    const result = extractMainFromDocument(document, "https://x.com/willccbb/article/2050038277454143918");
+
+    expect(result.ok).toBe(true);
+    const contentBody = renderedXContentHtml(result.data?.contentHtml ?? "");
+    expect(contentBody).toContain("ce-math-inline");
+    expect(contentBody).toContain("<msub>");
+    expect(contentBody).not.toContain("katex-html");
+    expect(contentBody.match(/T_\{RKL\}/g)?.length ?? 0).toBe(1);
   });
 
   it("keeps immersive-translate wrappers and short bilingual pairs as structured translation blocks", () => {
