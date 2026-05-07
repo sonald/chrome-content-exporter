@@ -10,6 +10,7 @@ import {
 import type { ExtractionContext, ExtractorArtifact, SiteExtractor } from "./extractor-contracts";
 import { MEDIUM_POST_PROCESS_POLICY } from "./clean-html";
 import { buildSafeComputedCodeStyle, serializeCodeNode } from "./code-serialization";
+import { serializeMathNode, textContentWithoutMathDuplicates } from "./math-serialization";
 import { mergeTranslationPair, pairAdjacentTranslations, type TranslationPairCandidate } from "./translation-pairing";
 
 const MEDIUM_EXTRACTION_FAILURE_MESSAGE = "该 Medium 页面当前无法稳定提取正文。已尝试回退通用提取。";
@@ -109,6 +110,13 @@ function renderPlainInlineHtml(text: string): string {
 }
 
 function serializeInlineNode(node: Node, baseUrl: string): string {
+  if (node.nodeType === Node.ELEMENT_NODE) {
+    const mathHtml = serializeMathNode(node);
+    if (mathHtml) {
+      return mathHtml;
+    }
+  }
+
   if (node.nodeType === Node.TEXT_NODE) {
     return renderPlainInlineHtml(node.textContent ?? "").replace(/<br \/>/g, "");
   }
@@ -144,7 +152,7 @@ function serializeInlineNode(node: Node, baseUrl: string): string {
 }
 
 function extractInlineRichContent(node: Element, baseUrl: string): { text: string; html?: string } {
-  const text = normalizeVisibleText(node.textContent ?? "");
+  const text = normalizeVisibleText(textContentWithoutMathDuplicates(node));
   if (!text) {
     return { text: "" };
   }
@@ -214,7 +222,7 @@ function extractBlockRichContent(blockNode: Element, baseUrl: string): Extracted
     removeImmersiveTranslationNodes(sourceNode);
   }
 
-  const text = normalizeVisibleText(sourceNode.textContent ?? "");
+  const text = normalizeVisibleText(textContentWithoutMathDuplicates(sourceNode));
   if (!text) {
     return { text: "", ...translation };
   }

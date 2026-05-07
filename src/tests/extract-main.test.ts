@@ -702,4 +702,71 @@ describe("extract main", () => {
     expect(result.data?.contentHtml).toContain("style=\"color: rgb(28, 0, 207)\"");
     expect(result.data?.contentHtml).toContain(">0.33<");
   });
+
+  it("serializes medium katex inline math once without visual or annotation duplicates", () => {
+    document.title = "Math Post | Medium";
+    document.head.innerHTML = `<meta name="author" content="Ada" />`;
+    document.body.innerHTML = `
+      <article>
+        <h1>Math Post</h1>
+        <p>
+          Target term
+          <span class="katex">
+            <span class="katex-mathml">
+              <math><semantics><mrow><msub><mi>T</mi><mi>RKL</mi></msub></mrow><annotation encoding="application/x-tex">T_{RKL}</annotation></semantics></math>
+            </span>
+            <span class="katex-html" aria-hidden="true">TRKLT_{RKL}TRKL</span>
+          </span>
+          is used in the decomposition.
+        </p>
+        <p>${"This Medium paragraph adds enough real prose for extraction and keeps the formula embedded in ordinary article text. ".repeat(3)}</p>
+      </article>
+    `;
+
+    const result = extractMainFromDocument(document, "https://medium.com/@ada/math-post");
+
+    expect(result.ok).toBe(true);
+    expect(result.data?.extractorId).toBe("medium-v1");
+    const content = result.data?.contentHtml ?? "";
+    const rendered = new DOMParser().parseFromString(content, "text/html");
+    expect(rendered.querySelectorAll(".ce-math-inline").length).toBe(1);
+    expect(rendered.querySelectorAll(".ce-math-inline math").length).toBe(1);
+    expect(content).not.toContain("katex-html");
+    expect(stripMathSourceAttrs(content)).not.toContain("T_{RKL}");
+    expect(result.data?.textContent.match(/T_\{RKL\}/g)?.length ?? 0).toBe(1);
+    expect(result.data?.textContent).not.toContain("TRKLT_{RKL}TRKL");
+  });
+
+  it("serializes medium mathjax display math without enabling bare-tex prose rendering", () => {
+    document.title = "Display Math | Medium";
+    document.head.innerHTML = `<meta name="author" content="Ada" />`;
+    document.body.innerHTML = `
+      <article>
+        <h1>Display Math</h1>
+        <p>We keep model_v2 and casual \\theta prose as text before the structured equation.</p>
+        <p>
+          <mjx-container display="true" class="MathJax">
+            <mjx-assistive-mml>
+              <math display="block"><semantics><mrow><mi>E</mi><mo>=</mo><mi>m</mi><msup><mi>c</mi><mn>2</mn></msup></mrow><annotation encoding="application/x-tex">E=mc^2</annotation></semantics></math>
+            </mjx-assistive-mml>
+            <mjx-math aria-hidden="true">E=mc2E=mc^2</mjx-math>
+          </mjx-container>
+        </p>
+        <p>${"This Medium paragraph adds enough real prose for extraction and confirms surrounding text remains normal article content. ".repeat(3)}</p>
+      </article>
+    `;
+
+    const result = extractMainFromDocument(document, "https://medium.com/@ada/display-math");
+
+    expect(result.ok).toBe(true);
+    const content = result.data?.contentHtml ?? "";
+    const rendered = new DOMParser().parseFromString(content, "text/html");
+    expect(rendered.querySelectorAll(".ce-math-display").length).toBe(1);
+    expect(rendered.querySelectorAll(".ce-math-display math").length).toBe(1);
+    expect(content).toContain("model_v2");
+    expect(content).toContain("\\theta");
+    expect(content).not.toContain("mjx-math");
+    expect(stripMathSourceAttrs(content)).not.toContain("E=mc^2");
+    expect(result.data?.textContent.match(/E=mc\^2/g)?.length ?? 0).toBe(1);
+  });
 });
