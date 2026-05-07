@@ -27,6 +27,51 @@ function extractPrintMediaBlock(css: string): string {
   throw new Error("未找到完整的 @media print 代码块。");
 }
 
+function extractRuleForSelector(css: string, selector: string): string {
+  let ruleStart = 0;
+  let depth = 0;
+
+  for (let index = 0; index < css.length; index += 1) {
+    const char = css[index];
+    if (char === "{") {
+      if (depth === 0) {
+        const selectorList = css
+          .slice(ruleStart, index)
+          .split(",")
+          .map((value) => value.trim());
+
+        if (selectorList.includes(selector)) {
+          const bodyStart = index + 1;
+
+          for (let bodyIndex = index; bodyIndex < css.length; bodyIndex += 1) {
+            const bodyChar = css[bodyIndex];
+            if (bodyChar === "{") {
+              depth += 1;
+            } else if (bodyChar === "}") {
+              depth -= 1;
+              if (depth === 0) {
+                return css.slice(bodyStart, bodyIndex);
+              }
+            }
+          }
+
+          throw new Error(`未找到完整的 ${selector} 代码块。`);
+        }
+      }
+
+      depth += 1;
+    } else if (char === "}") {
+      depth -= 1;
+      if (depth === 0) {
+        ruleStart = index + 1;
+      }
+    }
+  }
+
+  expect(css).toContain(selector);
+  throw new Error(`未找到 ${selector} 代码块。`);
+}
+
 describe("reader print CSS", () => {
   const printCss = extractPrintMediaBlock(readerCss);
 
@@ -45,8 +90,9 @@ describe("reader print CSS", () => {
   });
 
   it("allows long code blocks to continue across printed pages", () => {
-    expect(printCss).toContain(".article pre");
-    expect(printCss).toContain("break-inside: auto");
-    expect(printCss).toContain("page-break-inside: auto");
+    const articlePrePrintRule = extractRuleForSelector(printCss, ".article pre");
+
+    expect(articlePrePrintRule).toContain("break-inside: auto");
+    expect(articlePrePrintRule).toContain("page-break-inside: auto");
   });
 });
