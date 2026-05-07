@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   renderLatexTextToMathHtml,
+  renderMathInTextNodes,
   serializeMathElement,
   serializeMathNode,
   textContentWithoutMathDuplicates
@@ -92,6 +93,40 @@ describe("math serialization", () => {
     expect(serialized?.text).toBe("x=1");
   });
 
+  it("serializes only direct math containers or math-only wrappers", () => {
+    const wrapper = parseElement("<span><math><mi>x</mi></math></span>");
+    const wrapped = serializeMathElement(wrapper);
+    expect(wrapped).not.toBeNull();
+    expect(wrapped?.html).toContain("<mi>x</mi>");
+
+    const ancestor = parseElement("<p>before <span><math><mi>x</mi></math></span> after</p>");
+    expect(serializeMathElement(ancestor)).toBeNull();
+    expect(serializeMathNode(ancestor)).toBeNull();
+  });
+
+  it("strips unsafe tags and attributes from math markup with an allowlist", () => {
+    const element = parseElement(`
+      <math href="https://example.com/bad" onclick="alert(1)" style="color:red" data-note="kept">
+        <mrow>
+          <mi mathvariant="bold" src="https://example.com/bad">x</mi>
+          <malignmark onclick="alert(2)"><mi>y</mi></malignmark>
+          <script>alert(3)</script>
+        </mrow>
+      </math>
+    `);
+
+    const serialized = serializeMathElement(element);
+    expect(serialized?.html).toContain("<mi mathvariant=\"bold\">x</mi>");
+    expect(serialized?.html).toContain("<mi>y</mi>");
+    expect(serialized?.html).toContain("data-note=\"kept\"");
+    expect(serialized?.html).not.toContain("malignmark");
+    expect(serialized?.html).not.toContain("href=");
+    expect(serialized?.html).not.toContain("onclick");
+    expect(serialized?.html).not.toContain("style=");
+    expect(serialized?.html).not.toContain("src=");
+    expect(serialized?.html).not.toContain("<script");
+  });
+
   it("treats strong standalone x-style tex text as display math", () => {
     const node = document.createTextNode(
       "\\nabla_\\theta J_{\\text{OPD}}(\\theta) = \\mathbb{E}_{x,\\hat{y} \\sim \\pi_\\theta(\\cdot \\mid x)} \\left[\\sum_t \\bigl(\\log \\pi_T(\\hat{y}_t \\mid \\hat{y}_{<t}) - \\log \\pi_\\theta(\\hat{y}_t \\mid \\hat{y}_{<t})\\bigr)\\right]"
@@ -112,6 +147,29 @@ describe("math serialization", () => {
     const code = parseElement("<code>literal \\(do_not_render\\)</code>");
     expect(serializeMathElement(code)).toBeNull();
     expect(serializeMathNode(code.firstChild as Text, { allowBareTex: true })).toBeNull();
+  });
+
+  it("does not render text nodes inside existing math trees", () => {
+    const root = parseElement(`
+      <div>
+        <span class="katex">
+          <span class="katex-mathml">
+            <math>
+              <semantics>
+                <mrow><mi>x</mi></mrow>
+                <annotation encoding="application/x-tex">\\(x\\)</annotation>
+              </semantics>
+            </math>
+          </span>
+        </span>
+        <span>\\(y\\)</span>
+      </div>
+    `) as HTMLElement;
+
+    renderMathInTextNodes(root);
+    expect(root.querySelectorAll(".ce-math")).toHaveLength(1);
+    expect(root.querySelector("annotation")?.textContent).toBe("\\(x\\)");
+    expect(serializeMathNode(root.querySelector("annotation")?.firstChild as Text)).toBeNull();
   });
 
   it("extracts text without duplicated katex or mathjax visual layers", () => {
