@@ -40,4 +40,36 @@ describe("epub exporter", () => {
     );
     expect(imageEntries.length).toBe(1);
   });
+
+  it("serializes article MathML as XHTML-safe markup", async () => {
+    const article: ExtractedArticle = {
+      sessionId: "test-session",
+      sourceUrl: "https://example.com/math",
+      title: "Math Post",
+      contentHtml: `
+        <p>
+          Formula
+          <span class="ce-math ce-math-inline" data-tex="a/b">
+            <math>
+              <mfrac><mi>a</mi><mi>b</mi></mfrac>
+            </math>
+          </span>
+          survives.
+        </p>
+      `,
+      textContent: "Formula a/b survives.",
+      imageUrls: [],
+      warnings: [],
+      createdAt: Date.now()
+    };
+
+    const { data } = await buildOfflineEpubBinary(article);
+    const zip = await JSZip.loadAsync(data);
+    const chapterXhtml = await zip.file("OEBPS/chapter.xhtml")?.async("string");
+
+    expect(chapterXhtml).toContain("<span class=\"ce-math ce-math-inline\" data-tex=\"a/b\">");
+    expect(chapterXhtml).toContain("<math xmlns=\"http://www.w3.org/1998/Math/MathML\">");
+    expect(chapterXhtml).toContain("<mfrac><mi>a</mi><mi>b</mi></mfrac>");
+    expect(chapterXhtml).not.toContain("<math><mfrac>");
+  });
 });

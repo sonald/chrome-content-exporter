@@ -175,6 +175,27 @@
   - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/content/extract-main.ts`
   - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/content/x-renderer.ts`
 
+## X-P11 数学公式被拍扁为裸 TeX 或重复视觉文本
+
+- ID: `X-P11`
+- 触发URL: `https://x.com/willccbb/article/2050038277454143918`
+- 复现步骤:
+  1. 打开含公式的 X article 并触发提取。
+  2. 对比源页面公式和 reader / EPUB 输出。
+  3. 检查 reader 是否出现 `\nabla_\theta`、`J_{\text{OPD}}` 等裸 TeX，或同一公式视觉文本与 annotation 双份。
+- 症状: 源页面公式可读，reader 中变成裸 TeX、重复 token，完全丢失 MathML，或 EPUB 中 `<math>` 缺少 XHTML 所需 namespace。
+- 根因: X/Medium inline serializer 对数学 DOM 递归取普通文本；KaTeX/MathJax 的视觉层与 assistive MathML 同时泄漏；sanitizer 或 EPUB serializer 未保留受限 MathML 边界。
+- 定位信号: `contentHtml` 无 `.ce-math` 或 `<math>`；`textContent` 中同一 TeX annotation 重复；输出包含 `.katex-html` / `mjx-math`；`OEBPS/chapter.xhtml` 中 `<math>` 无 `xmlns="http://www.w3.org/1998/Math/MathML"`。
+- 修复策略: 使用公共 `math-serialization` 模块优先序列化数学节点；X/Medium allowlist 只允许 `.ce-math` 所需 MathML；裸 TeX 只在强数学信号下渲染；EPUB XHTML 序列化时为缺省 `<math>` 补 MathML namespace。
+- 回归断言: 单测断言 X article 裸 TeX 输出 `.ce-math-display`；KaTeX/MathJax fixture 不包含 `.katex-html` / `mjx-math` 重复层；代码块和美元金额不误渲染；EPUB `chapter.xhtml` 保留 `<math xmlns="http://www.w3.org/1998/Math/MathML">`。
+- 关联文件:
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/content/math-serialization.ts`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/content/x-site-extractor.ts`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/content/medium-site-extractor.ts`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/exporters/export-epub.ts`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/tests/extract-main.test.ts`
+  - `/Users/siancao/work/ai/vibecoding/chrome-content-exporter/src/tests/epub.test.ts`
+
 ## MED-P01 Medium 文章误走 generic/readability
 
 - ID: `MED-P01`

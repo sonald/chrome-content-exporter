@@ -114,9 +114,13 @@ function serializeNodeAsXhtml(node: Node): string {
 
   const element = node as Element;
   const tagName = element.tagName.toLowerCase();
-  const attrs = Array.from(element.attributes)
+  const extraMathXmlns =
+    tagName === "math" && !element.hasAttribute("xmlns")
+      ? ' xmlns="http://www.w3.org/1998/Math/MathML"'
+      : "";
+  const attrs = `${extraMathXmlns}${Array.from(element.attributes)
     .map((attr) => ` ${attr.name}="${escapeXml(attr.value)}"`)
-    .join("");
+    .join("")}`;
 
   if (XHTML_VOID_TAGS.has(tagName)) {
     return `<${tagName}${attrs} />`;
