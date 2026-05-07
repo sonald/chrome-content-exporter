@@ -96,9 +96,17 @@ describe("reader print CSS", () => {
   });
 
   it("allows long code blocks to continue across printed pages", () => {
-    const articlePrePrintRule = extractRuleForSelector(printCss, ".article pre");
+    const codeBlockContainerSelectors = [
+      ".article pre",
+      ".article.site-x-v2 .xv2-code-block",
+      ".article.site-medium .mdv1-code-block"
+    ];
 
-    expect(articlePrePrintRule).toContain("break-inside: auto");
-    expect(articlePrePrintRule).toContain("page-break-inside: auto");
+    for (const selector of codeBlockContainerSelectors) {
+      const codeBlockContainerPrintRule = extractRuleForSelector(printCss, selector);
+
+      expect(codeBlockContainerPrintRule).toContain("break-inside: auto");
+      expect(codeBlockContainerPrintRule).toContain("page-break-inside: auto");
+    }
   });
 });
