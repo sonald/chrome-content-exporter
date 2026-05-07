@@ -76,17 +76,23 @@ describe("reader print CSS", () => {
   const printCss = extractPrintMediaBlock(readerCss);
 
   it("keeps long code lines visible when printing", () => {
-    expect(printCss).toContain(".article.site-x-v2 .xv2-code code");
-    expect(printCss).toContain(".article.site-x-v2 .xv2-code");
-    expect(printCss).toContain(".article.site-medium .mdv1-code code");
-    expect(printCss).toContain(".article.site-medium .mdv1-code");
-    expect(printCss).toContain(".article pre code");
-    expect(printCss).toContain(".article pre");
+    const codeSelectors = [
+      ".article pre",
+      ".article pre code",
+      ".article.site-x-v2 .xv2-code",
+      ".article.site-x-v2 .xv2-code code",
+      ".article.site-medium .mdv1-code",
+      ".article.site-medium .mdv1-code code"
+    ];
 
-    expect(printCss).toContain("white-space: pre-wrap");
-    expect(printCss).toContain("overflow: visible");
-    expect(printCss).toContain("overflow-wrap: anywhere");
-    expect(printCss).toContain("word-break: break-word");
+    for (const selector of codeSelectors) {
+      const codePrintRule = extractRuleForSelector(printCss, selector);
+
+      expect(codePrintRule).toContain("overflow: visible");
+      expect(codePrintRule).toContain("white-space: pre-wrap");
+      expect(codePrintRule).toContain("overflow-wrap: anywhere");
+      expect(codePrintRule).toContain("word-break: break-word");
+    }
   });
 
   it("allows long code blocks to continue across printed pages", () => {
