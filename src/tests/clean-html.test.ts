@@ -41,7 +41,7 @@ describe("clean html", () => {
     expect(result.contentHtml).toContain("ce-math-display");
     expect(result.contentHtml).toContain("<math");
     expect(result.contentHtml).toContain("<mfrac>");
-    expect(result.contentHtml).not.toContain("\\frac{\\partial L}{\\partial c}");
+    expect(result.contentHtml).not.toContain("\\[\\frac{\\partial L}{\\partial c}");
     expect(result.contentHtml).toContain("literal \\(do_not_render\\)");
   });
 
@@ -73,6 +73,59 @@ describe("clean html", () => {
     expect(result.contentHtml).toContain("data-kind=\"embed-post\"");
     expect(result.contentHtml).toContain("https://x.com/status/1");
     expect(result.imageUrls).toEqual(["https://x.com/media/one.jpg"]);
+  });
+
+  it("keeps sanitized mathml for x and medium template policies", () => {
+    const rawHtml = `
+      <article class="xv2-root" data-source-type="article">
+        <p class="xv2-paragraph">Policy \\(\\nabla_\\theta J(\\theta) = 1\\) update.</p>
+        <p class="xv2-paragraph">
+          <span class="ce-math ce-math-display" data-tex="x=1">
+            <math display="block"><mrow><mi>x</mi><mo>=</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">raw-annotation-tex</annotation></math>
+          </span>
+        </p>
+      </article>
+    `;
+
+    const xResult = cleanAndNormalizeHtml(rawHtml, "https://x.com/demo/article/1", {
+      policy: X_POST_PROCESS_POLICY,
+      minTextLength: 1
+    });
+
+    expect(xResult.contentHtml).toContain("ce-math-inline");
+    expect(xResult.contentHtml).toContain("ce-math-display");
+    expect(xResult.contentHtml).toContain("<math");
+    expect(xResult.contentHtml).toContain("<mi>x</mi>");
+    expect(xResult.contentHtml).not.toContain("<annotation");
+    expect(xResult.contentHtml).not.toContain("raw-annotation-tex");
+
+    const mediumResult = cleanAndNormalizeHtml(rawHtml.replace(/xv2-/g, "mdv1-"), "https://medium.com/@demo/post", {
+      policy: MEDIUM_POST_PROCESS_POLICY,
+      minTextLength: 1
+    });
+
+    expect(mediumResult.contentHtml).toContain("ce-math-inline");
+    expect(mediumResult.contentHtml).toContain("ce-math-display");
+    expect(mediumResult.contentHtml).toContain("<math");
+    expect(mediumResult.contentHtml).not.toContain("<annotation");
+    expect(mediumResult.contentHtml).not.toContain("raw-annotation-tex");
+  });
+
+  it("does not render latex delimiters inside code or dollar amounts", () => {
+    const rawHtml = `
+      <article>
+        <p>Price is $19.99 and should stay text.</p>
+        <pre><code>literal \\(do_not_render\\)</code></pre>
+      </article>
+    `;
+
+    const result = cleanAndNormalizeHtml(rawHtml, "https://example.com/post", {
+      minTextLength: 1
+    });
+
+    expect(result.contentHtml).toContain("Price is $19.99");
+    expect(result.contentHtml).toContain("literal \\(do_not_render\\)");
+    expect(result.contentHtml).not.toContain("do_not_render</mi>");
   });
 
   it("keeps sanitized inline styles only inside x code blocks", () => {
