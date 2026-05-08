@@ -75,6 +75,16 @@ function extractRuleForSelector(css: string, selector: string): string {
 describe("reader print CSS", () => {
   const printCss = extractPrintMediaBlock(readerCss);
 
+  it("hides display math scrollbars while retaining horizontal overflow", () => {
+    const displayMathRule = extractRuleForSelector(readerCss, ".article .ce-math-display");
+    const displayMathScrollbarRule = extractRuleForSelector(readerCss, ".article .ce-math-display::-webkit-scrollbar");
+
+    expect(displayMathRule).toContain("overflow-x: auto");
+    expect(displayMathRule).toContain("overflow-y: hidden");
+    expect(displayMathRule).toContain("scrollbar-width: none");
+    expect(displayMathScrollbarRule).toContain("display: none");
+  });
+
   it("keeps long code lines visible when printing", () => {
     const codeSelectors = [
       ".article pre",
