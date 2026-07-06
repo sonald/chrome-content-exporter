@@ -30,10 +30,17 @@ describe("epub exporter", () => {
     expect(zip.file("OEBPS/content.opf")).toBeTruthy();
     expect(zip.file("OEBPS/nav.xhtml")).toBeTruthy();
     expect(zip.file("OEBPS/chapter.xhtml")).toBeTruthy();
+    expect(zip.file("OEBPS/style.css")).toBeTruthy();
 
     const chapterXhtml = await zip.file("OEBPS/chapter.xhtml")?.async("string");
+    const contentOpf = await zip.file("OEBPS/content.opf")?.async("string");
+    const styleCss = await zip.file("OEBPS/style.css")?.async("string");
     expect(chapterXhtml).toContain("<br />");
     expect(chapterXhtml).toContain("<img src=\"images/img-0001.jpg\" />");
+    expect(chapterXhtml).toContain('<link rel="stylesheet" type="text/css" href="style.css" />');
+    expect(contentOpf).toContain('<item id="style" href="style.css" media-type="text/css"/>');
+    expect(styleCss).toContain(".article pre");
+    expect(styleCss).toContain(".immersive-translate-target-translation-block-wrapper");
 
     const imageEntries = Object.keys(zip.files).filter(
       (name) => name.startsWith("OEBPS/images/") && !zip.files[name]?.dir
@@ -71,5 +78,24 @@ describe("epub exporter", () => {
     expect(chapterXhtml).toContain("<math xmlns=\"http://www.w3.org/1998/Math/MathML\">");
     expect(chapterXhtml).toContain("<mfrac><mi>a</mi><mi>b</mi></mfrac>");
     expect(chapterXhtml).not.toContain("<math><mfrac>");
+  });
+
+  it("does not add a duplicate title when the article already has an h1", async () => {
+    const article: ExtractedArticle = {
+      sessionId: "test-session",
+      sourceUrl: "https://example.com/title",
+      title: "Existing Title",
+      contentHtml: "<h1>Existing Title</h1><p>Body text.</p>",
+      textContent: "Existing Title Body text.",
+      imageUrls: [],
+      warnings: [],
+      createdAt: Date.now()
+    };
+
+    const { data } = await buildOfflineEpubBinary(article);
+    const zip = await JSZip.loadAsync(data);
+    const chapterXhtml = await zip.file("OEBPS/chapter.xhtml")?.async("string");
+
+    expect(chapterXhtml?.match(/<h1>Existing Title<\/h1>/g)).toHaveLength(1);
   });
 });
