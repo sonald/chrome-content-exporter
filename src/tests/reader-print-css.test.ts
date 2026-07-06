@@ -85,6 +85,15 @@ describe("reader print CSS", () => {
     expect(displayMathScrollbarRule).toContain("display: none");
   });
 
+  it("styles generic highlight.js code and immersive translation wrappers", () => {
+    const keywordRule = extractRuleForSelector(readerCss, ".article pre .hljs-keyword");
+    const translationRule = extractRuleForSelector(readerCss, ".article .immersive-translate-target-translation-block-wrapper");
+
+    expect(keywordRule).toContain("color:");
+    expect(translationRule).toContain("border-left:");
+    expect(translationRule).toContain("background:");
+  });
+
   it("keeps long code lines visible when printing", () => {
     const codeSelectors = [
       ".article pre",

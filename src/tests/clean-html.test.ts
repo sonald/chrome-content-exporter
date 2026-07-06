@@ -45,6 +45,31 @@ describe("clean html", () => {
     expect(result.contentHtml).toContain("literal \\(do_not_render\\)");
   });
 
+  it("keeps generic hljs spans and immersive translation wrappers", () => {
+    const rawHtml = `
+      <p>
+        Async deserves care.
+        <font class="notranslate immersive-translate-target-wrapper" lang="zh-CN">
+          <br>
+          <font class="notranslate immersive-translate-target-translation-block-wrapper" data-immersive-translate-translation-element-mark="1">
+            <font class="notranslate immersive-translate-target-inner">异步值得认真对待。</font>
+          </font>
+        </font>
+      </p>
+      <pre><code class="language-py hljs language-python"><span class="hljs-keyword">while</span> <span class="hljs-literal">True</span>:</code></pre>
+    `;
+
+    const result = cleanAndNormalizeHtml(rawHtml, "https://yoric.github.io/post/quite-a-few-words-about-async/", {
+      minTextLength: 1
+    });
+
+    expect(result.contentHtml).toContain("immersive-translate-target-wrapper");
+    expect(result.contentHtml).toContain("immersive-translate-target-translation-block-wrapper");
+    expect(result.contentHtml).toContain("data-immersive-translate-translation-element-mark=\"1\"");
+    expect(result.contentHtml).toContain("hljs-keyword");
+    expect(result.contentHtml).toContain("hljs-literal");
+  });
+
   it("enforces x template whitelist for x-v2 extractors", () => {
     const rawHtml = `
       <article class="xv2-root" data-source-type="status">

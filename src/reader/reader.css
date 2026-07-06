@@ -358,6 +358,71 @@ body {
   color: #cbd5e1;
 }
 
+.article pre .hljs-comment,
+.article pre .hljs-quote {
+  color: #94a3b8;
+  font-style: italic;
+}
+
+.article pre .hljs-keyword,
+.article pre .hljs-selector-tag,
+.article pre .hljs-subst {
+  color: #d946ef;
+  font-weight: 600;
+}
+
+.article pre .hljs-string,
+.article pre .hljs-regexp,
+.article pre .hljs-symbol,
+.article pre .hljs-bullet {
+  color: #34d399;
+}
+
+.article pre .hljs-number,
+.article pre .hljs-literal {
+  color: #fb923c;
+}
+
+.article pre .hljs-title,
+.article pre .hljs-built_in,
+.article pre .hljs-type,
+.article pre .hljs-params,
+.article pre .hljs-attr,
+.article pre .hljs-attribute,
+.article pre .hljs-name,
+.article pre .hljs-meta {
+  color: #60a5fa;
+}
+
+.article .immersive-translate-target-wrapper {
+  display: block;
+  margin-top: 0.45em;
+}
+
+.article .immersive-translate-target-wrapper > br:first-child {
+  display: none;
+}
+
+.article .immersive-translate-target-translation-block-wrapper {
+  display: block;
+  margin: 0.35em 0 0;
+  padding: 0.55em 0.75em;
+  border-left: 3px solid #0ea5e9;
+  border-radius: 0 8px 8px 0;
+  background: #eff6ff;
+  color: #0f5f78;
+  font-family: "Noto Sans SC", "PingFang SC", sans-serif;
+  font-size: 0.94em;
+  line-height: 1.72;
+}
+
+.article .immersive-translate-target-translation-inline-wrapper {
+  padding: 0.08em 0.25em;
+  border-radius: 4px;
+  background: #eff6ff;
+  color: #0f5f78;
+}
+
 .article .ce-math {
   color: #111827;
 }
